@@ -2,7 +2,7 @@
 // the right to look around, action buttons on the right. Settings panel.
 
 const STORE_KEY = 'zona.settings.v2';
-const DEFAULTS = { sens: 'med', invert: 'off', fov: '75', quality: 'med', fps: 'off' };
+const DEFAULTS = { sens: 'med', invert: 'off', fov: '75', quality: 'med', fps: 'off', volume: 'med' };
 
 export function loadSettings() {
   try {
@@ -93,6 +93,28 @@ export class Controls {
     const tap = (el, fn) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
     tap($('btn-interact'), () => { if (this.interactHandler) this.interactHandler(); });
     tap($('btn-jump'), () => { this.jumpPressed = true; });
+    // Fire: hold to keep firing; dragging on the button also aims (look)
+    const fire = $('btn-fire');
+    let firePid = null, fx = 0, fy = 0;
+    fire.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (this.paused) return;
+      firePid = e.pointerId; fx = e.clientX; fy = e.clientY;
+      fire.setPointerCapture(firePid);
+      if (this.fireDown) this.fireDown();
+    });
+    fire.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== firePid) return;
+      this.look.dx += e.clientX - fx; this.look.dy += e.clientY - fy;
+      fx = e.clientX; fy = e.clientY;
+    });
+    const fireEnd = (e) => { if (e.pointerId === firePid) { firePid = null; if (this.fireUp) this.fireUp(); } };
+    fire.addEventListener('pointerup', fireEnd);
+    fire.addEventListener('pointercancel', fireEnd);
+    tap($('btn-aim'), () => { if (this.aimHandler) this.aimHandler(); });
+    tap($('btn-reload'), () => { if (this.reloadHandler) this.reloadHandler(); });
+    tap($('btn-swap'), () => { if (this.swapHandler) this.swapHandler(); });
+    tap($('btn-zoom'), () => { if (this.zoomHandler) this.zoomHandler(); });
     tap($('btn-crouch'), () => { this.crouch = !this.crouch; $('btn-crouch').classList.toggle('on', this.crouch); });
     tap($('btn-inventory'), () => { if (this.inventoryHandler) this.inventoryHandler(); });
     tap($('btn-settings'), () => this.openPanel('settings'));

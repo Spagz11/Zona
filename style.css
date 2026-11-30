@@ -46,14 +46,50 @@ html, body {
 }
 
 #actions {
-  position: absolute; right: calc(18px + var(--safe-r)); bottom: calc(18px + var(--safe-b));
-  width: 170px; height: 170px; pointer-events: none;
+  position: absolute; right: calc(18px + var(--safe-r)); bottom: calc(14px + var(--safe-b));
+  width: 260px; height: 300px; pointer-events: none;
 }
 #actions .action { width: 78px; height: 78px; right: 0; bottom: 0; }
 #actions .action.small { width: 54px; height: 54px; }
-#btn-inventory { right: 96px !important; bottom: 4px !important; }
-#btn-jump { right: 12px !important; bottom: 96px !important; }
-#btn-crouch { right: 96px !important; bottom: 72px !important; }
+#actions .action { width: 66px; height: 66px; }
+#btn-interact { right: 0 !important; bottom: 0 !important; }
+#btn-inventory { right: 82px !important; bottom: 4px !important; }
+#btn-jump { right: 8px !important; bottom: 80px !important; }
+#btn-crouch { right: 74px !important; bottom: 66px !important; }
+#btn-fire { right: 0 !important; bottom: 148px !important; width: 84px !important; height: 84px !important; background: rgba(150, 50, 40, 0.28); }
+#btn-aim { right: 96px !important; bottom: 160px !important; }
+#btn-reload { right: 150px !important; bottom: 112px !important; }
+#btn-swap { right: 140px !important; bottom: 40px !important; }
+#btn-zoom { right: 156px !important; bottom: 196px !important; font-size: 11px; font-weight: 700; }
+body:not(.has-gun) .gun-only { display: none !important; }
+body.aiming #btn-aim { background: rgba(184, 196, 122, 0.35); border-color: var(--accent); }
+#ammo {
+  position: absolute; right: calc(24px + var(--safe-r)); top: calc(14px + var(--safe-t)); margin-right: 56px;
+  font-size: 13px; color: var(--text); text-shadow: 0 1px 2px #000; pointer-events: none; white-space: nowrap;
+}
+#hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(120, 10, 5, 0.55) 100%); }
+#hurt.on { opacity: 1; transition: none; }
+#crosshair.hit { animation: hitm 0.25s; }
+#crosshair.headshot { animation: hitm-h 0.35s; }
+@keyframes hitm { 0% { box-shadow: 0 0 0 6px rgba(255,255,255,0.8); } 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } }
+@keyframes hitm-h { 0% { box-shadow: 0 0 0 9px rgba(230,80,60,0.9); } 100% { box-shadow: 0 0 0 0 rgba(230,80,60,0); } }
+.scope { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at center, transparent 0, transparent min(38vh, 38vw), rgba(0,0,0,0.85) calc(min(38vh, 38vw) + 1px), #000 calc(min(38vh, 38vw) + 6px)); }
+.scope .reticle { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.scope .reticle::before, .scope .reticle::after { content: ''; position: absolute; background: #000; }
+.scope.cross .reticle::before { left: -38vh; top: -0.5px; width: 76vh; height: 1px; }
+.scope.cross .reticle::after { top: -38vh; left: -0.5px; height: 76vh; width: 1px; }
+.scope.post .reticle::before { left: -1.5px; top: 0; width: 3px; height: 38vh; }
+.scope.post .reticle::after { left: -38vh; top: -1px; width: 76vh; height: 2px; }
+.scope.pso .reticle::before { left: -7px; top: -2px; width: 0; height: 0; background: none;
+  border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 10px solid #111; }
+.scope.pso .reticle::after { left: -14vh; top: -0.5px; width: 28vh; height: 1px; }
+.scope.chevron .reticle::before { left: -6px; top: 0; width: 0; height: 0; background: none;
+  border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 9px solid #c03020; }
+.scope.chevron .reticle::after { left: -0.5px; top: 9px; width: 1px; height: 30vh; }
+.scope.dot .reticle::before { left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: #e03a2a; }
+
 #btn-crouch.on { background: rgba(184, 196, 122, 0.35); border-color: var(--accent); }
 
 #btn-interact.disabled { opacity: 0.3; }
@@ -239,9 +275,9 @@ button.ghost { background: transparent; color: var(--muted); border: 1px solid v
 .stat-row.heat .bar i { background: #b8a070; }
 .survived { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
-#inv-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#inv-slots { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
 .inv-slot {
-  position: relative; height: min(58px, calc((100vh - 190px) / 4)); border: 1px solid var(--line); border-radius: 6px;
+  position: relative; height: min(64px, calc((100vh - 180px) / 3)); border: 1px solid var(--line); border-radius: 6px;
   background: rgba(255,255,255,0.03);
 }
 .inv-slot label { position: absolute; left: 5px; top: 3px; font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); pointer-events: none; z-index: 1; }
@@ -269,3 +305,5 @@ button.ghost { background: transparent; color: var(--muted); border: 1px solid v
 #inv-detail-actions button:disabled { opacity: 0.45; }
 
 #game canvas { image-rendering: auto; }
+
+.stat-ico.blood { color: #d0402a; }

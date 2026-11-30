@@ -7,16 +7,18 @@ import { FURNITURE } from '../world/tiles.js';
 import { G } from '../world/tiles.js';
 
 const T = {
-  home: { beans: 6, tushonka: 4, sardines: 4, peaches: 4, crackers: 5, chocolate: 4, bread: 5, soda: 5, water_bottle: 5, vodka: 3, bandage: 3, rags: 5, painkillers: 3, vitamins: 2, can_opener: 3, kitchen_knife: 3, screwdriver: 2, flashlight: 2, battery: 3, matches: 4, sewing_kit: 2, duct_tape: 2, knit_cap: 2, baseball_cap: 2, tshirt: 3, striped_shirt: 2, hoodie: 3, track_jacket: 2, raincoat: 1, quilted_jacket: 1, jeans: 3, track_pants: 3, sneakers: 2, wool_gloves: 2, ushanka: 1, school_bag: 1.5, tourist_bag: 0.5, baseball_bat: 1, first_aid: 0.3 },
+  home: { makarov: 0.35, mag_makarov: 0.3, ammo_9x18: 1, izh43: 0.2, ammo_12ga: 0.8, beans: 6, tushonka: 4, sardines: 4, peaches: 4, crackers: 5, chocolate: 4, bread: 5, soda: 5, water_bottle: 5, vodka: 3, bandage: 3, rags: 5, painkillers: 3, vitamins: 2, can_opener: 3, kitchen_knife: 3, screwdriver: 2, flashlight: 2, battery: 3, matches: 4, sewing_kit: 2, duct_tape: 2, knit_cap: 2, baseball_cap: 2, tshirt: 3, striped_shirt: 2, hoodie: 3, track_jacket: 2, raincoat: 1, quilted_jacket: 1, jeans: 3, track_pants: 3, sneakers: 2, wool_gloves: 2, ushanka: 1, school_bag: 1.5, tourist_bag: 0.5, baseball_bat: 1, first_aid: 0.3 },
   fridge: { beans: 2, tushonka: 2, peaches: 3, soda: 6, water_bottle: 5, vodka: 4, bread: 3, apple: 3, potato: 2 },
   wardrobe: { tshirt: 3, striped_shirt: 2, hoodie: 3, track_jacket: 2, raincoat: 2, quilted_jacket: 2, jeans: 3, track_pants: 3, cargo_pants: 1, sneakers: 2, work_boots: 1, knit_cap: 2, ushanka: 1.5, baseball_cap: 2, wool_gloves: 2, school_bag: 2, tourist_bag: 1, hunting_vest: 0.5, sewing_kit: 1 },
-  shop: { beans: 6, tushonka: 5, sardines: 6, peaches: 5, crackers: 6, chocolate: 6, bread: 3, soda: 8, water_bottle: 7, vodka: 5, matches: 4, battery: 4, duct_tape: 2, can_opener: 2, painkillers: 2, vitamins: 2 },
-  farm: { hatchet: 3, shovel: 3, crowbar: 2, pipe_wrench: 2, screwdriver: 3, duct_tape: 3, whetstone: 3, leather_kit: 2, work_gloves: 4, rubber_boots: 3, work_boots: 2, quilted_jacket: 3, cargo_pants: 3, hunting_vest: 1.5, hunting_bag: 0.7, tourist_bag: 1, canteen: 1.5, potato: 4, apple: 2, matches: 3, flashlight: 2, battery: 2, vodka: 2, rags: 3 },
-  police: { police_jacket: 4, first_aid: 2, bandage: 4, painkillers: 3, flashlight: 4, battery: 4, canteen: 3, crowbar: 2, military_boots: 1.5, gorka_jacket: 0.6, gorka_pants: 0.6, hunting_knife: 1.5, duct_tape: 2, water_bottle: 3, tushonka: 3, baseball_cap: 1, mountain_bag: 0.25, cargo_pants: 2 },
+  shop: { ammo_9x18: 0.8, ammo_12ga: 1, beans: 6, tushonka: 5, sardines: 6, peaches: 5, crackers: 6, chocolate: 6, bread: 3, soda: 8, water_bottle: 7, vodka: 5, matches: 4, battery: 4, duct_tape: 2, can_opener: 2, painkillers: 2, vitamins: 2 },
+  farm: { izh43: 1, ammo_12ga: 2, mosin: 0.35, ammo_762x54: 0.7, cz527: 0.25, ammo_762x39: 0.4, hatchet: 3, shovel: 3, crowbar: 2, pipe_wrench: 2, screwdriver: 3, duct_tape: 3, whetstone: 3, leather_kit: 2, work_gloves: 4, rubber_boots: 3, work_boots: 2, quilted_jacket: 3, cargo_pants: 3, hunting_vest: 1.5, hunting_bag: 0.7, tourist_bag: 1, canteen: 1.5, potato: 4, apple: 2, matches: 3, flashlight: 2, battery: 2, vodka: 2, rags: 3 },
+  military: { akm: 2, mag_akm: 3, ammo_762x39: 4, svd: 0.25, mag_svd: 0.4, ammo_762x54: 1.5, m4: 0.3, mag_stanag: 0.6, ammo_556: 1.5, kobra: 1, pso1: 0.4, acog: 0.2, m68: 0.4, ak_suppressor: 0.3, ak_compensator: 0.6, m4_suppressor: 0.2, weapon_light: 0.6, gorka_jacket: 1, gorka_pants: 1, military_boots: 1.5, military_helmet: 1.2, first_aid: 1, bandage: 2, canteen: 1.5, tushonka: 2, mosin: 0.6, pu_scope: 0.4, sks: 0.8, kedr: 0.6, makarov: 0.8, gun_kit: 0.8 },
+  hunter: { mosin: 0.7, cz527: 0.5, sks: 0.4, izh43: 0.7, ammo_762x54: 1.5, ammo_762x39: 1.5, ammo_12ga: 1.5, mag_cz527: 0.6, hunting_scope: 0.35, pu_scope: 0.3, hunting_knife: 1, hunting_vest: 1, hunting_bag: 0.6, canteen: 1, matches: 1.5, tushonka: 1.5, gun_kit: 0.4, quilted_jacket: 0.8, rubber_boots: 0.6 },
+  police: { makarov: 2.5, mag_makarov: 2, ammo_9x18: 3, kedr: 1.2, mag_kedr: 1, pistol_suppressor: 0.3, weapon_light: 1, akm: 0.3, mag_akm: 0.3, ammo_762x39: 1, gun_kit: 0.6, military_helmet: 0.4, police_jacket: 4, first_aid: 2, bandage: 4, painkillers: 3, flashlight: 4, battery: 4, canteen: 3, crowbar: 2, military_boots: 1.5, gorka_jacket: 0.6, gorka_pants: 0.6, hunting_knife: 1.5, duct_tape: 2, water_bottle: 3, tushonka: 3, baseball_cap: 1, mountain_bag: 0.25, cargo_pants: 2 },
 };
 
-const BUILDING_TABLE = { izba: 'home', cottage: 'home', brickHouse: 'home', shop: 'shop', barn: 'farm', shed: 'farm', policePost: 'police' };
-const FURN_TABLE = { R: 'fridge', A: 'wardrobe', L: 'police', w: 'farm' };
+const BUILDING_TABLE = { izba: 'home', cottage: 'home', brickHouse: 'home', shop: 'shop', barn: 'farm', shed: 'farm', policePost: 'police', shack: 'hunter', tent: 'military', guardHut: 'military' };
+const FURN_TABLE = { R: 'fridge', A: 'wardrobe', w: 'farm' };
 // Furniture you can find things on or in
 const SURFACES = new Set(['T', 'C', 'k', 'S', 'A', 'R', 'L', 'w', 'x', 'n', 'K', 'o', 'v', 'B', 'b', 'F', 'H']);
 
@@ -37,6 +39,8 @@ export function makeLoot(id, rand = Math.random) {
   if (def.stack) opts.qty = 1 + Math.floor(rand() * def.stack);
   if (def.liquid) { const f = rand(); opts.qty = f < 0.3 ? 0 : Math.round(def.liquid.capacity * (0.25 + rand() * 0.75) / 50) * 50; }
   if (def.kit) opts.qty = 1 + Math.floor(rand() * def.uses);
+  if (def.mag) opts.qty = rand() < 0.6 ? 0 : Math.floor(rand() * def.mag.capacity * 0.6);
+  if (def.ammo) opts.qty = 3 + Math.floor(rand() * (def.stack * 0.4));
   return new Item(id, opts);
 }
 

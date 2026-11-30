@@ -141,3 +141,30 @@ TEMPLATES.shack = {
   ],
 };
 TEMPLATES.shack.w = 5; TEMPLATES.shack.h = 5;
+
+// Military camp: canvas tent with cots and ammo crates
+TEMPLATES.tent = {
+  wall: 4, floor: 7, floor2: 7,
+  roofs: ['canvas'],
+  rows: [
+    'WWWWWWW',
+    'WBb.LxW',
+    'W.....W',
+    'WBb.xoW',
+    'WWWDWWW',
+  ],
+};
+TEMPLATES.tent.w = 7; TEMPLATES.tent.h = 5;
+
+// Guard hut at the checkpoint
+TEMPLATES.guardHut = {
+  wall: 3, floor: 7, floor2: 7,
+  roofs: ['flat'],
+  rows: [
+    'WGGW',
+    'GTLW',
+    'W.hG',
+    'WDWW',
+  ],
+};
+TEMPLATES.guardHut.w = 4; TEMPLATES.guardHut.h = 4;

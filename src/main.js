@@ -2,12 +2,14 @@
 
 import { Controls } from './ui/controls.js';
 import { Game } from './game/game3d.js';
+import { initAudio } from './audio/audio.js';
 
 const controls = new Controls();
 let game = null;
 
 document.getElementById('btn-start').addEventListener('click', () => {
   if (game) return;
+  initAudio();
   const btn = document.getElementById('btn-start');
   btn.textContent = 'Loading...';
   btn.disabled = true;
@@ -27,6 +29,8 @@ document.getElementById('btn-start').addEventListener('click', () => {
 });
 
 document.addEventListener('gesturestart', (e) => e.preventDefault());
+// iOS sometimes suspends audio; any touch resumes it
+document.addEventListener('pointerdown', () => initAudio(), { passive: true });
 document.addEventListener('dblclick', (e) => e.preventDefault());
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

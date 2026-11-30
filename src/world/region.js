@@ -8,6 +8,7 @@ import { TILE, WORLD_SEED } from '../config.js';
 import { fbm, hash2, mulberry32 } from '../rng.js';
 import { buildTestTown } from './testTown.js';
 import { dressBuilding } from './dressing.js';
+import { markBuildingRects } from './beams.js';
 
 export const REGION = 384;
 const OX = 128, OY = 140;          // where the village sits in the region
@@ -145,6 +146,37 @@ export function buildRegion() {
     w.props3d.push({ type: 'firewood', x: x - 1.2, y: y + 2.5, r: rand() });
   }
 
+  // ---- Military checkpoint and camp on the road east of the village -------
+  const MX = OX + 196, MY = Math.floor(ROAD_Y);
+  clearArea(w, MX - 6, MY - 22, 34, 17);
+  clearArea(w, MX - 6, MY + 4, 34, 6);
+  w.fillGround(MX - 4, MY - 20, 30, 15, G.GRAVEL);
+  const camp = [];
+  camp.push(w.stampBuilding('tent', MX, MY - 18, { seed: 31 }));
+  camp.push(w.stampBuilding('tent', MX + 9, MY - 18, { seed: 32 }));
+  camp.push(w.stampBuilding('tent', MX + 18, MY - 18, { seed: 33 }));
+  camp.push(w.stampBuilding('guardHut', MX + 2, MY - 9, { seed: 34 }));
+  for (const b of camp) {
+    dressBuilding(w, b, mulberry32(seed + 700 + b.id));
+    for (const d of w.doors.values()) if (d.building === b.id && d.startOpen) d.open = true;
+  }
+  // perimeter fence with a gap at the road
+  w.fenceLine(MX - 5, MY - 21, MX + 26, MY - 21);
+  w.fenceLine(MX - 5, MY - 21, MX - 5, MY - 4);
+  w.fenceLine(MX + 26, MY - 21, MX + 26, MY - 4);
+  w.fenceLine(MX - 5, MY - 4, MX + 26, MY - 4, [[MX + 8, MY - 4], [MX + 9, MY - 4], [MX + 10, MY - 4], [MX + 11, MY - 4]]);
+  // sandbag walls and barriers at the road checkpoint
+  w.sandbags = [];
+  for (const [x, y, len, ang] of [[MX + 6, MY - 2.6, 3, 0], [MX + 13, MY - 2.6, 3, 0], [MX + 20, MY + 2.6, 4, 0], [MX + 3, MY + 2.6, 4, 0]]) {
+    w.sandbags.push({ x, z: y, len, angle: ang });
+    addRect(w, x - len / 2, y - 0.4, x + len / 2, y + 0.4);
+  }
+  w.stands.push({ x: MX + 24, z: MY - 7, angle: Math.PI, height: 4.6, tower: true });
+  for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) addRect(w, MX + 24 + lx - 0.08, MY - 7 + lz - 0.08, MX + 24 + lx + 0.08, MY - 7 + lz + 0.08);
+  w.cars.push({ x: MX + 14, y: MY - 12, angle: 90, variant: 6, military: true });
+  for (let j = MY - 14; j < MY - 10; j++) for (let i = MX + 12; i < MX + 16; i++) w.blocked[w.idx(i, j)] = 1;
+  w.camp = { x: MX + 10, y: MY - 12 };
+
   // ---- Hunting stands at the edges of clearings and fields -----------------
   const standSpots = [];
   for (let tries = 0; tries < 4000 && standSpots.length < 7; tries++) {
@@ -167,6 +199,8 @@ export function buildRegion() {
     w.stands.push(s);
     for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) addRect(w, x + lx - 0.08, z + lz - 0.08, x + lx + 0.08, z + lz + 0.08);
   }
+
+  markBuildingRects(w);
 
   // ---- Trees ------------------------------------------------------------
   placeTrees(w, seed);

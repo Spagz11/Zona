@@ -2,30 +2,21 @@
 // rectangles (wall beams, furniture, tree trunks, posts, cars...).
 
 import { S, G, FURNITURE, FURN_CODES } from '../world/tiles.js';
-
-const T = 0.22, A = 0.5 - T / 2 - 0.02, B = 0.5 + T / 2 + 0.02;
-
-function beams(conn) {
-  const out = [[A, A, B, B]];
-  if (conn & 1) out.push([A, 0, B, A]);
-  if (conn & 4) out.push([A, B, B, 1]);
-  if (conn & 8) out.push([0, A, A, B]);
-  if (conn & 2) out.push([B, A, 1, B]);
-  return out;
-}
+import { beamSpan, beamBoxes } from '../world/beams.js';
 
 // Rectangles (in world metres) that block movement in tile (tx, ty)
 export function rectsAt(w, tx, ty, out) {
   if (!w.inBounds(tx, ty)) { out.push([tx, ty, tx + 1, ty + 1]); return; }
   const k = w.idx(tx, ty);
   const s = w.struct[k];
-  if (s === S.WALL || s === S.WINDOW) for (const r of beams(w.wallConn(tx, ty))) out.push([tx + r[0], ty + r[1], tx + r[2], ty + r[3]]);
+  if (s === S.WALL || s === S.WINDOW) for (const r of beamBoxes(beamSpan(w, tx, ty, 0.02), w.wallConn(tx, ty))) out.push([tx + r[0], ty + r[1], tx + r[2], ty + r[3]]);
   else if (s === S.DOORWAY) {
     const d = w.doors.get(k);
     // door posts at the ends never block; a closed door blocks along its line
     if (d && !d.open) {
-      if (d.horizontal) out.push([tx, ty + A, tx + 1, ty + B]);
-      else out.push([tx + A, ty, tx + B, ty + 1]);
+      const sp = beamSpan(w, tx, ty, 0.02);
+      if (d.horizontal) out.push([tx, ty + sp.z0, tx + 1, ty + sp.z1]);
+      else out.push([tx + sp.x0, ty, tx + sp.x1, ty + 1]);
     }
   } else if (s === S.FENCE) {
     const conn = w.fenceConn(tx, ty);

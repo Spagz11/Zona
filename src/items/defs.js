@@ -10,10 +10,10 @@
 // heal:      health restored when used
 // stack:     how many fit in one stack
 
-export const SLOTS = ['head', 'torso', 'vest', 'back', 'gloves', 'legs', 'feet', 'hands'];
-export const SLOT_LABEL = { head: 'Head', torso: 'Torso', vest: 'Vest', back: 'Back', gloves: 'Gloves', legs: 'Legs', feet: 'Feet', hands: 'Hands' };
+export const SLOTS = ['head', 'torso', 'vest', 'back', 'gloves', 'legs', 'feet', 'shoulder', 'hands'];
+export const SLOT_LABEL = { head: 'Head', torso: 'Torso', vest: 'Vest', back: 'Back', gloves: 'Gloves', legs: 'Legs', feet: 'Feet', shoulder: 'Shoulder', hands: 'Hands' };
 
-export const REPAIR_KITS = { textile: 'Sewing Kit', leather: 'Leather Sewing Kit', blade: 'Sharpening Stone', general: 'Duct Tape' };
+export const REPAIR_KITS = { textile: 'Sewing Kit', leather: 'Leather Sewing Kit', blade: 'Sharpening Stone', general: 'Duct Tape', gun: 'Weapon Cleaning Kit' };
 
 const D = [
   // ---- Food -----------------------------------------------------------
@@ -82,9 +82,9 @@ const D = [
 
   // ---- Tools ------------------------------------------------------------
   { id: 'can_opener', name: 'Can Opener', cat: 'tool', size: [1, 1], weight: 100, opener: 'clean', icon: { type: 'opener' }, desc: 'Opens cans without spilling a drop.' },
-  { id: 'kitchen_knife', name: 'Kitchen Knife', cat: 'melee', size: [1, 2], weight: 200, opener: 'knife', repair: 'blade', icon: { type: 'blade', handle: '#2a2a2a' }, desc: 'Opens cans. Will make a weapon in a pinch.' },
-  { id: 'hunting_knife', name: 'Hunting Knife', cat: 'melee', size: [1, 2], weight: 300, opener: 'knife', repair: 'blade', icon: { type: 'blade', handle: '#6a4a2a', handleLen: 9 }, desc: 'A proper fixed-blade knife.' },
-  { id: 'screwdriver', name: 'Screwdriver', cat: 'tool', size: [1, 2], weight: 150, opener: 'rough', repair: 'general', icon: { type: 'screwdriver' }, desc: 'Can pry open a can, messily.' },
+  { id: 'kitchen_knife', name: 'Kitchen Knife', cat: 'melee', size: [1, 2], weight: 200, opener: 'knife', repair: 'blade', melee: { dmg: 28, range: 1.5, rate: 0.45 }, icon: { type: 'blade', handle: '#2a2a2a' }, desc: 'Opens cans. Will make a weapon in a pinch.' },
+  { id: 'hunting_knife', name: 'Hunting Knife', cat: 'melee', size: [1, 2], weight: 300, opener: 'knife', repair: 'blade', melee: { dmg: 36, range: 1.5, rate: 0.45 }, icon: { type: 'blade', handle: '#6a4a2a', handleLen: 9 }, desc: 'A proper fixed-blade knife.' },
+  { id: 'screwdriver', name: 'Screwdriver', cat: 'tool', size: [1, 2], weight: 150, opener: 'rough', repair: 'general', melee: { dmg: 22, range: 1.4, rate: 0.45 }, icon: { type: 'screwdriver' }, desc: 'Can pry open a can, messily.' },
   { id: 'flashlight', name: 'Flashlight', cat: 'tool', size: [1, 2], weight: 300, repair: 'general', icon: { type: 'flashlight' }, desc: 'You will need this at night.' },
   { id: 'battery', name: '9V Battery', cat: 'tool', size: [1, 1], weight: 50, icon: { type: 'battery' }, desc: 'Powers flashlights.' },
   { id: 'matches', name: 'Matches', cat: 'tool', size: [1, 1], weight: 20, icon: { type: 'matches' }, desc: 'For starting fires.' },
@@ -96,11 +96,54 @@ const D = [
   { id: 'duct_tape', name: 'Duct Tape', cat: 'repair', size: [1, 1], weight: 150, kit: 'general', uses: 4, icon: { type: 'tape' }, desc: 'Fixes almost anything, a bit.' },
 
   // ---- Melee --------------------------------------------------------------
-  { id: 'hatchet', name: 'Hatchet', cat: 'melee', size: [2, 3], weight: 900, repair: 'blade', icon: { type: 'hatchet' }, desc: 'Chops wood, and other things.' },
-  { id: 'crowbar', name: 'Crowbar', cat: 'melee', size: [1, 4], weight: 1500, repair: 'general', icon: { type: 'crowbar' }, desc: 'Heavy steel pry bar.' },
-  { id: 'baseball_bat', name: 'Baseball Bat', cat: 'melee', size: [1, 4], weight: 900, repair: 'general', icon: { type: 'bat' }, desc: 'Wooden bat.' },
-  { id: 'shovel', name: 'Shovel', cat: 'melee', size: [1, 5], weight: 1800, repair: 'general', icon: { type: 'shovel' }, desc: 'Long reach, slow swing.' },
-  { id: 'pipe_wrench', name: 'Pipe Wrench', cat: 'melee', size: [1, 3], weight: 1300, repair: 'general', icon: { type: 'wrench' }, desc: 'Heavy and blunt.' },
+  { id: 'hatchet', name: 'Hatchet', cat: 'melee', size: [2, 3], weight: 900, repair: 'blade', melee: { dmg: 55, range: 1.7, rate: 0.8 }, icon: { type: 'hatchet' }, desc: 'Chops wood, and other things.' },
+  { id: 'crowbar', name: 'Crowbar', cat: 'melee', size: [1, 4], weight: 1500, repair: 'general', melee: { dmg: 48, range: 1.9, rate: 0.85 }, shoulder: true, icon: { type: 'crowbar' }, desc: 'Heavy steel pry bar.' },
+  { id: 'baseball_bat', name: 'Baseball Bat', cat: 'melee', size: [1, 4], weight: 900, repair: 'general', melee: { dmg: 42, range: 2.0, rate: 0.75 }, shoulder: true, icon: { type: 'bat' }, desc: 'Wooden bat.' },
+  { id: 'shovel', name: 'Shovel', cat: 'melee', size: [1, 5], weight: 1800, repair: 'general', melee: { dmg: 50, range: 2.2, rate: 1.0 }, shoulder: true, icon: { type: 'shovel' }, desc: 'Long reach, slow swing.' },
+  { id: 'pipe_wrench', name: 'Pipe Wrench', cat: 'melee', size: [1, 3], weight: 1300, repair: 'general', melee: { dmg: 45, range: 1.7, rate: 0.85 }, icon: { type: 'wrench' }, desc: 'Heavy and blunt.' },
+  // ---- Firearms ---------------------------------------------------------------
+  // gun: caliber, mag (magazine item id) or internal (capacity), auto, rpm, dmg (per bullet), pellets,
+  //      vel (m/s), spread (radians), recoil, noise (hearing radius m), mounts (attachment mount types)
+  { id: 'makarov', name: 'Makarov PM', cat: 'firearm', size: [2, 2], weight: 730, repair: 'gun', gun: { caliber: '9x18', mag: 'mag_makarov', rpm: 360, dmg: 34, vel: 315, spread: 0.012, recoil: 0.035, noise: 70, mounts: ['muzzle_pistol', 'light'], model: 'pistol' }, icon: { type: 'gun', model: 'pistol' }, desc: 'Soviet service pistol. Common, reliable, weak.' },
+  { id: 'kedr', name: 'PP-91 Kedr', cat: 'firearm', size: [3, 2], weight: 1500, repair: 'gun', gun: { caliber: '9x18', mag: 'mag_kedr', auto: true, rpm: 800, dmg: 28, vel: 310, spread: 0.018, recoil: 0.018, noise: 75, mounts: ['muzzle_pistol'], model: 'smg' }, icon: { type: 'gun', model: 'smg' }, desc: 'Compact police submachine gun.' },
+  { id: 'izh43', name: 'IZh-43 Shotgun', cat: 'firearm', size: [6, 2], weight: 3200, repair: 'gun', shoulder: true, gun: { caliber: '12ga', internal: 2, rpm: 240, dmg: 16, pellets: 9, vel: 400, spread: 0.045, recoil: 0.12, noise: 130, mounts: [], model: 'shotgun' }, icon: { type: 'gun', model: 'shotgun' }, desc: 'Double-barrelled hunting shotgun. Devastating up close.' },
+  { id: 'mosin', name: 'Mosin 91/30', cat: 'firearm', size: [7, 2], weight: 4000, repair: 'gun', shoulder: true, gun: { caliber: '7.62x54R', internal: 5, bolt: true, rpm: 45, dmg: 115, vel: 820, spread: 0.0015, recoil: 0.09, noise: 160, mounts: ['optic_mosin'], model: 'bolt' }, icon: { type: 'gun', model: 'bolt' }, desc: 'Old bolt-action rifle. Takes a PU scope.' },
+  { id: 'sks', name: 'SKS', cat: 'firearm', size: [6, 2], weight: 3800, repair: 'gun', shoulder: true, gun: { caliber: '7.62x39', internal: 10, rpm: 300, dmg: 72, vel: 735, spread: 0.0035, recoil: 0.055, noise: 140, mounts: ['optic_mosin'], model: 'rifle' }, icon: { type: 'gun', model: 'rifle' }, desc: 'Semi-automatic carbine with a 10-round internal magazine.' },
+  { id: 'cz527', name: 'CZ 527', cat: 'firearm', size: [6, 2], weight: 2900, repair: 'gun', shoulder: true, gun: { caliber: '7.62x39', mag: 'mag_cz527', bolt: true, rpm: 50, dmg: 85, vel: 750, spread: 0.0015, recoil: 0.06, noise: 135, mounts: ['optic_hunting'], model: 'bolt' }, icon: { type: 'gun', model: 'bolt', light: true }, desc: 'Light bolt-action hunting rifle. Takes a hunting scope.' },
+  { id: 'akm', name: 'AKM', cat: 'firearm', size: [6, 3], weight: 3300, repair: 'gun', shoulder: true, gun: { caliber: '7.62x39', mag: 'mag_akm', auto: true, rpm: 600, dmg: 70, vel: 715, spread: 0.006, recoil: 0.045, noise: 150, mounts: ['optic_ak', 'muzzle_ak', 'light'], model: 'ak' }, icon: { type: 'gun', model: 'ak' }, desc: 'Kalashnikov assault rifle.' },
+  { id: 'svd', name: 'SVD', cat: 'firearm', size: [7, 3], weight: 4300, repair: 'gun', shoulder: true, gun: { caliber: '7.62x54R', mag: 'mag_svd', rpm: 200, dmg: 108, vel: 830, spread: 0.0012, recoil: 0.07, noise: 170, mounts: ['optic_ak'], model: 'svd' }, icon: { type: 'gun', model: 'svd' }, desc: 'Dragunov marksman rifle. Very rare.' },
+  { id: 'm4', name: 'M4A1', cat: 'firearm', size: [6, 3], weight: 3000, repair: 'gun', shoulder: true, gun: { caliber: '5.56', mag: 'mag_stanag', auto: true, rpm: 750, dmg: 58, vel: 880, spread: 0.004, recoil: 0.03, noise: 150, mounts: ['optic_m4', 'muzzle_m4', 'light'], model: 'm4' }, icon: { type: 'gun', model: 'm4' }, desc: 'Western assault rifle. Very rare.' },
+
+  // ---- Magazines ------------------------------------------------------------
+  { id: 'mag_makarov', name: 'Makarov Magazine', cat: 'magazine', size: [1, 1], weight: 90, mag: { caliber: '9x18', capacity: 8 }, icon: { type: 'mag', h: 0.6 }, desc: '8 rounds of 9x18.' },
+  { id: 'mag_kedr', name: 'Kedr Magazine', cat: 'magazine', size: [1, 2], weight: 160, mag: { caliber: '9x18', capacity: 20 }, icon: { type: 'mag', h: 0.85 }, desc: '20 rounds of 9x18.' },
+  { id: 'mag_akm', name: 'AKM Magazine', cat: 'magazine', size: [1, 2], weight: 330, mag: { caliber: '7.62x39', capacity: 30 }, icon: { type: 'mag', h: 0.9, curve: true }, desc: '30 rounds of 7.62x39.' },
+  { id: 'mag_svd', name: 'SVD Magazine', cat: 'magazine', size: [1, 1], weight: 220, mag: { caliber: '7.62x54R', capacity: 10 }, icon: { type: 'mag', h: 0.7 }, desc: '10 rounds of 7.62x54R.' },
+  { id: 'mag_stanag', name: 'STANAG Magazine', cat: 'magazine', size: [1, 2], weight: 120, mag: { caliber: '5.56', capacity: 30 }, icon: { type: 'mag', h: 0.85, color: '#3a3a36' }, desc: '30 rounds of 5.56.' },
+  { id: 'mag_cz527', name: 'CZ 527 Magazine', cat: 'magazine', size: [1, 1], weight: 80, mag: { caliber: '7.62x39', capacity: 5 }, icon: { type: 'mag', h: 0.45 }, desc: '5 rounds of 7.62x39.' },
+
+  // ---- Ammunition -----------------------------------------------------------
+  { id: 'ammo_9x18', name: '9x18 Rounds', cat: 'ammo', size: [1, 1], weight: 10, stack: 40, ammo: '9x18', icon: { type: 'ammo', color: '#c8a040', n: 6 }, desc: 'Pistol and SMG ammunition.' },
+  { id: 'ammo_12ga', name: '12ga Buckshot', cat: 'ammo', size: [1, 1], weight: 40, stack: 20, ammo: '12ga', icon: { type: 'ammo', color: '#b83a2a', n: 3, shell: true }, desc: 'Shotgun shells.' },
+  { id: 'ammo_762x39', name: '7.62x39 Rounds', cat: 'ammo', size: [1, 1], weight: 16, stack: 40, ammo: '7.62x39', icon: { type: 'ammo', color: '#a8a060', n: 5, long: true }, desc: 'AKM, SKS and CZ 527 ammunition.' },
+  { id: 'ammo_762x54', name: '7.62x54R Rounds', cat: 'ammo', size: [1, 1], weight: 22, stack: 20, ammo: '7.62x54R', icon: { type: 'ammo', color: '#b89040', n: 4, long: true }, desc: 'Mosin and SVD ammunition.' },
+  { id: 'ammo_556', name: '5.56 Rounds', cat: 'ammo', size: [1, 1], weight: 12, stack: 40, ammo: '5.56', icon: { type: 'ammo', color: '#c8b050', n: 5, long: true }, desc: 'M4 ammunition.' },
+
+  // ---- Attachments ------------------------------------------------------------
+  // att: slot (optic / muzzle / light), mount (must be in the gun's mounts), zoom (optics), reticle
+  { id: 'kobra', name: 'Kobra Sight', cat: 'attachment', size: [2, 1], weight: 250, att: { slot: 'optic', mount: 'optic_ak', zoom: 1.4, reticle: 'dot' }, icon: { type: 'optic', len: 0.55 }, desc: 'Red-dot sight for Kalashnikov-type rails.' },
+  { id: 'pso1', name: 'PSO-1 Scope', cat: 'attachment', size: [3, 1], weight: 600, att: { slot: 'optic', mount: 'optic_ak', zoom: 4, reticle: 'pso' }, icon: { type: 'optic', len: 0.85, tube: true }, desc: '4x military scope with rangefinder chevrons. Fits AKM and SVD.' },
+  { id: 'pu_scope', name: 'PU Scope', cat: 'attachment', size: [3, 1], weight: 270, att: { slot: 'optic', mount: 'optic_mosin', zoom: 3.5, reticle: 'post' }, icon: { type: 'optic', len: 0.8, tube: true, thin: true }, desc: '3.5x scope for the Mosin and SKS.' },
+  { id: 'hunting_scope', name: 'Hunting Scope', cat: 'attachment', size: [3, 1], weight: 500, att: { slot: 'optic', mount: 'optic_hunting', zoom: 4, zoomMax: 12, reticle: 'cross' }, icon: { type: 'optic', len: 0.9, tube: true, big: true }, desc: 'Variable 4-12x hunting scope for the CZ 527. Pinch the zoom buttons while aiming.' },
+  { id: 'acog', name: 'ACOG 4x', cat: 'attachment', size: [2, 1], weight: 450, att: { slot: 'optic', mount: 'optic_m4', zoom: 4, reticle: 'chevron' }, icon: { type: 'optic', len: 0.6, tube: true }, desc: '4x combat optic for the M4.' },
+  { id: 'm68', name: 'M68 Red Dot', cat: 'attachment', size: [2, 1], weight: 250, att: { slot: 'optic', mount: 'optic_m4', zoom: 1.4, reticle: 'dot' }, icon: { type: 'optic', len: 0.5, tube: true }, desc: 'Red-dot sight for the M4.' },
+  { id: 'pistol_suppressor', name: 'Pistol Suppressor', cat: 'attachment', size: [2, 1], weight: 200, att: { slot: 'muzzle', mount: 'muzzle_pistol', noise: 0.25 }, icon: { type: 'optic', len: 0.8, tube: true }, desc: 'Fits the Makarov and Kedr. Much quieter shots.' },
+  { id: 'ak_suppressor', name: 'AK Suppressor', cat: 'attachment', size: [2, 1], weight: 500, att: { slot: 'muzzle', mount: 'muzzle_ak', noise: 0.3 }, icon: { type: 'optic', len: 0.85, tube: true, big: true }, desc: 'Suppressor for the AKM.' },
+  { id: 'ak_compensator', name: 'AK Compensator', cat: 'attachment', size: [1, 1], weight: 150, att: { slot: 'muzzle', mount: 'muzzle_ak', recoil: 0.65 }, icon: { type: 'optic', len: 0.7, tube: true, thin: true }, desc: 'Reduces AKM recoil.' },
+  { id: 'm4_suppressor', name: 'M4 Suppressor', cat: 'attachment', size: [2, 1], weight: 450, att: { slot: 'muzzle', mount: 'muzzle_m4', noise: 0.3 }, icon: { type: 'optic', len: 0.85, tube: true, big: true }, desc: 'Suppressor for the M4.' },
+  { id: 'weapon_light', name: 'Weapon Flashlight', cat: 'attachment', size: [1, 1], weight: 150, att: { slot: 'light', mount: 'light' }, icon: { type: 'flashlight' }, desc: 'Rail light for pistols and rifles. Useful once night falls.' },
+  { id: 'gun_kit', name: 'Weapon Cleaning Kit', cat: 'repair', size: [2, 1], weight: 300, kit: 'gun', uses: 4, icon: { type: 'pouch', color: '#3a4a3a', mark: '#c8b070' }, desc: 'Repairs firearms.' },
+  { id: 'military_helmet', name: 'Military Helmet', cat: 'clothing', slot: 'head', size: [3, 2], weight: 1400, insulation: 0.1, armor: 0.5, repair: 'general', icon: { type: 'hat', kind: 'cap', color: '#4a5236' }, look: '#4a5236', desc: 'Steel helmet. Protects your head.' },
 ];
 
 export const ITEMS = Object.fromEntries(D.map((d) => [d.id, d]));

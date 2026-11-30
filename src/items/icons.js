@@ -39,6 +39,99 @@ function outline(c) {
 
 // --- Painters --------------------------------------------------------------
 const painters = {
+
+  gun(p, W, H, o) {
+    const metal = '#2e302e', metalL = '#4a4c4a', wood = '#7a4a26', woodL = '#9a6236', poly = '#262624';
+    const cy = H * 0.42;
+    switch (o.model) {
+      case 'pistol': {
+        p.r(4, cy - 5, W - 8, 7, metal); p.r(5, cy - 5, W - 10, 2, metalL);
+        p.poly([[W - 14, cy + 2], [W - 6, cy + 2], [W - 8, H - 3], [W - 15, H - 3]], '#3a2a1e');
+        p.r(W - 19, cy + 2, 5, 5, metal);
+        break;
+      }
+      case 'smg': {
+        p.r(8, cy - 4, W - 16, 8, metal); p.r(4, cy - 2, 5, 3, metalL);
+        p.r(W - 10, cy - 3, 8, 3, poly);
+        p.r(W / 2 - 2, cy + 4, 4, H - cy - 5, poly);
+        p.r(W / 2 + 6, cy + 4, 4, 7, '#3a2a1e');
+        break;
+      }
+      case 'shotgun': {
+        p.r(2, cy - 4, W * 0.62, 3, metal); p.r(2, cy - 1, W * 0.62, 3, metalL);
+        p.r(W * 0.6, cy - 4, 8, 8, metal);
+        p.poly([[W * 0.6 + 8, cy - 4], [W - 2, cy - 2], [W - 2, cy + 9], [W * 0.6 + 8, cy + 4]], wood);
+        p.r(W * 0.45, cy + 2, W * 0.15, 4, wood);
+        break;
+      }
+      case 'bolt': case 'rifle': {
+        const stock = o.light ? '#8a5a30' : wood;
+        p.r(2, cy - 2, W * 0.35, 3, metal);
+        p.poly([[W * 0.28, cy - 3], [W * 0.75, cy - 3], [W - 2, cy - 1], [W - 2, cy + 8], [W * 0.8, cy + 5], [W * 0.28, cy + 3]], stock);
+        p.r(W * 0.3, cy - 3, W * 0.45, 1, woodL);
+        p.r(W * 0.55, cy - 6, W * 0.18, 3, metal);
+        if (o.model === 'bolt') p.r(W * 0.66, cy - 4, 3, 7, metalL);
+        else p.r(W * 0.58, cy + 3, 5, 5, metal);
+        break;
+      }
+      case 'ak': {
+        p.r(2, cy - 3, W * 0.3, 3, metal); p.r(W * 0.08, cy - 6, 2, 4, metal);
+        p.r(W * 0.25, cy - 4, W * 0.2, 6, wood);
+        p.r(W * 0.43, cy - 5, W * 0.25, 7, metal); p.r(W * 0.43, cy - 5, W * 0.25, 2, metalL);
+        p.poly([[W * 0.5, cy + 2], [W * 0.58, cy + 2], [W * 0.54, H - 2], [W * 0.46, H - 4]], '#8a4a26');
+        p.poly([[W * 0.62, cy + 2], [W * 0.67, cy + 2], [W * 0.66, cy + 10], [W * 0.61, cy + 10]], '#3a2a1e');
+        p.poly([[W * 0.68, cy - 4], [W - 2, cy - 1], [W - 2, cy + 8], [W * 0.68, cy + 3]], wood);
+        break;
+      }
+      case 'svd': {
+        p.r(2, cy - 2, W * 0.4, 3, metal);
+        p.r(W * 0.3, cy - 4, W * 0.15, 5, wood);
+        p.r(W * 0.45, cy - 5, W * 0.22, 7, metal);
+        p.r(W * 0.5, cy + 2, 5, 7, metal);
+        p.poly([[W * 0.67, cy - 4], [W - 2, cy - 2], [W - 2, cy + 9], [W * 0.88, cy + 9], [W * 0.84, cy + 2], [W * 0.67, cy + 3]], wood);
+        p.r(W * 0.74, cy - 1, W * 0.12, 3, '#0d0e0d');
+        break;
+      }
+      case 'm4': {
+        p.r(2, cy - 2, W * 0.3, 3, metal);
+        p.r(W * 0.25, cy - 4, W * 0.22, 6, poly); for (let i = 0; i < 4; i++) p.r(W * 0.27 + i * 4, cy - 4, 2, 1, metalL);
+        p.r(W * 0.45, cy - 6, W * 0.25, 8, '#3a3a36'); p.r(W * 0.45, cy - 7, W * 0.25, 1, metalL);
+        p.r(W * 0.5, cy + 2, 5, H - cy - 4, poly);
+        p.poly([[W * 0.63, cy + 2], [W * 0.68, cy + 2], [W * 0.68, cy + 10], [W * 0.62, cy + 10]], poly);
+        p.r(W * 0.7, cy - 2, W * 0.12, 2, metal);
+        p.r(W * 0.8, cy - 4, W * 0.18, 9, poly);
+        break;
+      }
+    }
+  },
+  mag(p, W, H, o) {
+    const c = o.color || '#3e3a30', h = H * o.h;
+    if (o.curve) p.poly([[W / 2 - 4, 3], [W / 2 + 3, 3], [W / 2 + 6, h], [W / 2 - 1, h + 1]], c);
+    else p.r(W / 2 - 4, 3, 8, h - 3, c);
+    p.r(W / 2 - 3, 3, 6, 2, '#c8a040');
+  },
+  ammo(p, W, H, o) {
+    for (let i = 0; i < o.n; i++) {
+      const x = 2 + i * ((W - 4) / o.n), w = Math.max(2, (W - 4) / o.n - 1);
+      const len = o.long ? H - 4 : H - 7;
+      if (o.shell) { p.r(x, H - len - 2, w, len, o.color); p.r(x, H - 5, w, 3, '#c8a040'); }
+      else { p.r(x, H - len - 2 + 3, w, len - 3, '#b08a30'); p.r(x, H - len - 2, w, 4, o.color === '#c8a040' ? '#8a7a5a' : '#9a7a4a'); }
+    }
+  },
+  optic(p, W, H, o) {
+    const len = W * o.len;
+    const x0 = (W - len) / 2;
+    if (o.tube) {
+      const r = o.big ? 5 : o.thin ? 3 : 4;
+      p.r(x0, H / 2 - r / 2 - 1, len, r, '#1e201e');
+      p.r(x0 - 1, H / 2 - r / 2 - 2, 4, r + 2, '#2a2c2a'); p.r(x0 + len - 3, H / 2 - r / 2 - 2, 4, r + 2, '#2a2c2a');
+      p.r(x0 + 2, H / 2 - r / 2 - 1, len - 4, 1, '#3a3c3a');
+      p.r(x0 + len / 2 - 2, H / 2 + r / 2 - 1, 4, 3, '#2a2c2a');
+    } else {
+      p.r(x0, H / 2 - 4, len, 7, '#2a2c2a'); p.r(x0 + 2, H / 2 - 3, len - 4, 3, '#4a6a5a');
+      p.r(x0, H / 2 + 3, len, 2, '#1e201e');
+    }
+  },
   can(p, W, H, o) {
     const x = 3, w = W - 6, top = 3, bot = H - 3;
     p.r(x, top + 2, w, bot - top - 4, o.color);

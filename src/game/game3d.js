@@ -21,6 +21,10 @@ import { InventoryUI } from '../ui/inventoryUI.js';
 import { loadSave, writeSave, restoreWorld } from './save.js';
 import { makeCanvas } from '../render/art.js';
 import { hash2 } from '../rng.js';
+import { Combat } from './combat.js';
+import { Infected } from './infected.js';
+import { G } from '../world/tiles.js';
+import * as sfx from '../audio/audio.js';
 
 const R = 0.28;           // player radius
 const EYE = 1.62, EYE_CROUCH = 1.0;
@@ -48,6 +52,7 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ antialias: c.settings.quality === 'high', powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.autoClear = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = q.shadows > 0;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -129,12 +134,20 @@ export class Game {
     if (!saved) this.inv.wearStarter(starterKit());
     this.status = new StatusHUD();
     this.invUI = new InventoryUI(this);
+    this.combat = new Combat(this);
+    this.infected = new Infected(this);
 
     // ---- Input hooks ----------------------------------------------------------
     c.interactHandler = () => this.interact();
     c.inventoryHandler = () => this.openInventory();
     c.newLifeHandler = () => this.newLife(true);
     c.onChange = (s) => this.applySettings(s);
+    c.fireDown = () => this.combat.pressFire();
+    c.fireUp = () => this.combat.releaseFire();
+    c.aimHandler = () => this.combat.toggleAim();
+    c.reloadHandler = () => this.combat.startReload();
+    c.swapHandler = () => this.combat.swapWeapon();
+    c.zoomHandler = () => this.combat.cycleZoom();
     document.getElementById('btn-respawn').onclick = () => this.newLife(false);
     const saveNow = () => { if (!this.isDead) writeSave(this); };
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
@@ -251,7 +264,7 @@ export class Game {
   // ---- Chunk streaming -----------------------------------------------------------
   streamChunks(force) {
     const p = this.player;
-    const view = this.quality.view, grassR = this.quality.grass;
+    const view = this.quality.view * (this.viewBoost || 1), grassR = this.quality.grass;
     const pcx = Math.floor(p.x / TCHUNK), pcy = Math.floor(p.y / TCHUNK);
     const maxC = Math.ceil(this.world.width / TCHUNK);
     const span = Math.ceil(view / TCHUNK) + 1;
@@ -270,7 +283,7 @@ export class Game {
     for (const [key, ch] of this.chunks) {
       const [cx, cy] = key.split(',').map(Number);
       const d = Math.hypot((cx + 0.5) * TCHUNK - p.x, (cy + 0.5) * TCHUNK - p.y);
-      if (d > view + TCHUNK * 1.6) this.unloadChunk(key, ch);
+      if (d > Math.max(view, this.quality.view * 2.3) + TCHUNK * 1.6) this.unloadChunk(key, ch);
     }
     if (!best) return false;
     const { cx, cy, key, wantGrass, ch } = best;
@@ -417,19 +430,66 @@ export class Game {
     this.timers.target = 1;
   }
 
-  toggleDoor(d) {
-    const p = this.player;
+  toggleDoor(d, by) {
+    const p = by || this.player;
+    const pos = { x: d.tx + 0.5, y: this.world.buildings[d.building].floorY + 1.2, z: d.ty + 0.5 };
     if (d.open) {
-      const savedOpen = d.open;
       d.open = false;
-      if (circleHitsRects(this.world, p, R)) { d.open = savedOpen; this.controls.toast('Step out of the doorway first'); return; }
+      if (circleHitsRects(this.world, this.player, R)) { d.open = true; if (!by) this.controls.toast('Step out of the doorway first'); return; }
       d.targetRot = d.closedRot;
+      sfx.door(pos, false);
     } else {
+      sfx.door(pos, true);
       d.open = true;
       // swing away from the player
       const side = d.horizontal ? (p.y < d.ty + 0.5 ? 1 : -1) : (p.x < d.tx + 0.5 ? -1 : 1);
       d.targetRot = d.closedRot - side * Math.PI / 2;
     }
+    if (!by) this.infected.noise(d.tx + 0.5, d.ty + 0.5, 7);
+  }
+
+  // ---- Senses, surfaces, getting hurt -------------------------------------------
+  surfaceAt(x, z) {
+    const w = this.world;
+    const tx = Math.floor(x), ty = Math.floor(z);
+    if (!w.inBounds(tx, ty)) return 'grass';
+    const g = w.ground[w.idx(tx, ty)];
+    return { [G.FLOOR_WOOD]: 'wood', [G.FLOOR_TILE]: 'tile', [G.FLOOR_CONCRETE]: 'concrete', [G.FLOOR_LINO]: 'concrete', [G.ASPHALT]: 'asphalt', [G.GRAVEL]: 'gravel', [G.CONCRETE]: 'concrete', [G.DIRT]: 'dirt', [G.GARDEN]: 'dirt', [G.FOREST]: 'forest' }[g] || 'grass';
+  }
+
+  // Can a point see another? Walls, closed doors and hills block the view.
+  lineOfSight(ax, az, ay, bx, bz, by) {
+    const w = this.world;
+    const d = Math.hypot(bx - ax, bz - az);
+    const n = Math.ceil(d / 0.5);
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = ay + (by - ay) * t;
+      if (y < w.heightAt(x, z)) return false;
+      const tx = Math.floor(x), ty = Math.floor(z);
+      const k = w.idx(tx, ty);
+      const s = w.struct[k];
+      if (s === S.WALL) return false;
+      if (s === S.DOORWAY) { const dd = w.doors.get(k); if (dd && !dd.open) return false; }
+    }
+    return true;
+  }
+
+  playerHit(dmg, bleed, from) {
+    if (this.isDead) return;
+    const sv = this.survival;
+    const helmet = this.inv.eq.slots.head?.def.armor || 0;
+    sv.health = Math.max(0, sv.health - dmg * (1 - helmet * 0.3));
+    sv.lastHit = 'infected';
+    if (bleed) { sv.bleed += 1; this.status.handle([{ stat: 'bleed', changed: true }], sv); }
+    this.status.flash('health', '', 'bad');
+    sfx.hurt();
+    const h = document.getElementById('hurt');
+    h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 60);
+    this.player.pitch += 0.04; this.player.angle += (Math.random() - 0.5) * 0.08;
+    // clothes get torn
+    for (const s of ['torso', 'legs', 'gloves']) { const it = this.inv.eq.slots[s]; if (it) it.cond = Math.max(0, it.cond - 2 - Math.random() * 3); }
+    if (sv.health <= 0) this.die();
   }
 
   openInventory() {
@@ -476,11 +536,12 @@ export class Game {
 
     // Look
     if (!c.paused) {
-      const sens = c.sensitivity;
+      const sens = c.sensitivity / (this.combat ? this.combat.zoom || 1 : 1);
       p.angle += c.look.dx * sens;
       p.pitch -= c.look.dy * sens * (c.settings.invert === 'on' ? -1 : 1);
       p.pitch = Math.max(-1.5, Math.min(1.5, p.pitch));
     }
+    this.lookDX = c.look.dx; this.lookDY = c.look.dy;
     c.look.dx = c.look.dy = 0;
 
     // Move
@@ -522,6 +583,17 @@ export class Game {
       else if (p.vy <= 0 && p.feetY - gy < 0.35) { p.feetY = Math.max(gy, p.feetY - 3 * dt); if (p.feetY - gy < 0.02) p.feetY = gy; }
     }
     c.jumpPressed = false;
+    this.lastMoving = moving;
+    // Footsteps: heard by you and by the infected
+    if (moving && p.feetY <= this.groundAt(p.x, p.y) + 0.05) {
+      p.stepDist = (p.stepDist || 0) + Math.hypot(mx, mz) * dt;
+      const stride = running ? 1.25 : crouching ? 0.6 : 0.8;
+      if (p.stepDist > stride) {
+        p.stepDist = 0;
+        sfx.footstep(null, this.surfaceAt(p.x, p.y), running ? 0.9 : crouching ? 0.3 : 0.55);
+        this.infected.noise(p.x, p.y, running ? 16 : crouching ? 2 : 6);
+      }
+    }
 
     // Camera
     p.crouch += ((crouching ? 1 : 0) - p.crouch) * Math.min(1, dt * 8);
@@ -573,8 +645,19 @@ export class Game {
       document.getElementById('crosshair').classList.toggle('active', !!this.target && (this.target.kind === 'item' || this.target.kind === 'door'));
     }
 
+    // Combat and the infected
+    this.combat.update(dt);
+    if (!c.simPaused) this.infected.update(dt);
+
+    // Scoped: see further
+    const far = this.combat.scoped ? Math.max(this.quality.view * 2.2, 330) : this.quality.view;
+    if (this.scene.fog.far !== far) { this.scene.fog.far = far; this.scene.fog.near = far * 0.25; this.camera.far = far + 20; this.camera.updateProjectionMatrix(); }
+    this.viewBoost = this.combat.scoped ? far / this.quality.view : 1;
+
     // Survival
     const inside = w.buildingAt(Math.floor(p.x), Math.floor(p.y));
+    sfx.setListener(cam.position.x, cam.position.y, cam.position.z, p.angle);
+    sfx.setAmbience(0.55, w.forestField(p.x, p.y), inside >= 0);
     // let your eyes adjust indoors
     const wantHemi = inside >= 0 ? 3.6 : 1.9;
     this.hemi.intensity += (wantHemi - this.hemi.intensity) * Math.min(1, dt * 2);
@@ -596,7 +679,10 @@ export class Game {
     this.frames = (this.frames || 0) + 1;
     if (this.timers.fps > 0.5) { c.setFps(Math.round(this.frames / this.timers.fps)); this.timers.fps = 0; this.frames = 0; }
 
+    this.renderer.clear();
     this.renderer.render(this.scene, cam);
+    this.renderer.clearDepth();
+    this.renderer.render(this.combat.vmScene, cam);
   }
 
   wearClothes(dt, moving, running) {
@@ -625,7 +711,7 @@ export class Game {
     this.drawBodies();
     this.syncItems();
     this.invUI.hide();
-    const causes = { starvation: 'You starved to death', dehydration: 'You died of thirst', hypothermia: 'You froze to death' };
+    const causes = { starvation: 'You starved to death', dehydration: 'You died of thirst', hypothermia: 'You froze to death', infected: 'You were killed by the infected', bleeding: 'You bled out' };
     document.getElementById('death-cause').textContent = causes[sv.lastHit] || 'You died';
     const h = Math.floor(sv.alive / 3600), m = Math.floor((sv.alive % 3600) / 60);
     document.getElementById('death-time').textContent = `Survived ${h ? `${h}h ` : ''}${m}m`;

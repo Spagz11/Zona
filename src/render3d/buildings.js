@@ -6,17 +6,18 @@ import { Mesher, color } from './mesher.js';
 import { MAT, floorMaterial } from './materials.js';
 import { S, WS, FURNITURE } from '../world/tiles.js';
 import { mulberry32, hash2 } from '../rng.js';
+import { beamSpan, beamBoxes as beamBoxesOf } from '../world/beams.js';
 
 export const WALL_H = 2.8;
 const T = 0.22;                 // wall thickness
 const A = 0.5 - T / 2, B = 0.5 + T / 2;
 const DOOR_H = 2.1;
 
-const WALL_MAT = { [WS.WOOD]: 'wood', [WS.BRICK]: 'brick', [WS.PLASTER]: 'plaster', [WS.PANEL]: 'panel' };
-const WALL_COL = { [WS.WOOD]: '#a07a52', [WS.BRICK]: '#a35a44', [WS.PLASTER]: '#c4bba0', [WS.PANEL]: '#a4a49a' };
+const WALL_MAT = { [WS.WOOD]: 'wood', [WS.BRICK]: 'brick', [WS.PLASTER]: 'plaster', [WS.PANEL]: 'panel', [WS.CANVAS]: 'plaster' };
+const WALL_COL = { [WS.WOOD]: '#a07a52', [WS.BRICK]: '#a35a44', [WS.PLASTER]: '#c4bba0', [WS.PANEL]: '#a4a49a', [WS.CANVAS]: '#5e6444' };
 const ROOF = {
   metal_rust: { mat: 'metal', col: '#8a4e36' }, metal_green: { mat: 'metal', col: '#56664c' },
-  slate: { mat: 'shingle', col: '#5c6068' }, shingle: { mat: 'shingle', col: '#6a5242' }, flat: { mat: 'tar', col: '#5a5a54' },
+  slate: { mat: 'shingle', col: '#5c6068' }, shingle: { mat: 'shingle', col: '#6a5242' }, flat: { mat: 'tar', col: '#5a5a54' }, canvas: { mat: 'plaster', col: '#4e5638' },
 };
 
 // Height of the top surface of each kind of furniture (for placing loot)
@@ -38,7 +39,7 @@ export function buildBuilding(w, b, groundTiles) {
   for (let z = b.y; z <= b.y + b.h; z++) for (let x = b.x; x <= b.x + b.w; x++) minH = Math.min(minH, w.heightAt(x, z));
 
   // Foundation plinth
-  m.box('panel', b.x + 0.02, minH - 0.5, b.y + 0.02, b.x + b.w - 0.02, fy, b.y + b.h - 0.02, color('#6a6862'));
+  m.box('panel', b.x, minH - 0.5, b.y, b.x + b.w, fy - 0.015, b.y + b.h, color('#6a6862'));
 
   const floors = new Map();
   for (let ty = b.y; ty < b.y + b.h; ty++) for (let tx = b.x; tx < b.x + b.w; tx++) {
@@ -97,44 +98,45 @@ function wallTile(m, w, tx, ty, fy, win, rand) {
   const style = w.wallStyle[k];
   const mat = WALL_MAT[style], col = color(WALL_COL[style]);
   const conn = wallConnOf(w, tx, ty);
+  const span = beamSpan(w, tx, ty);
+  const boxes = beamBoxesOf(span, conn);
   const top = fy + WALL_H;
   if (!win) {
-    for (const [x0, z0, x1, z1] of beamBoxes(conn)) m.box(mat, tx + x0, fy, ty + z0, tx + x1, top, ty + z1, col);
+    for (const [x0, z0, x1, z1] of boxes) m.box(mat, tx + x0, fy, ty + z0, tx + x1, top, ty + z1, col);
     return;
   }
   // Window: sill below, header above, opening in between
   const horiz = (conn & 10) || !(conn & 5);
   const sill = fy + 0.9, head = fy + 2.0;
-  for (const [x0, z0, x1, z1] of beamBoxes(conn)) {
+  const xc = (span.x0 + span.x1) / 2, zc = (span.z0 + span.z1) / 2;
+  for (const [x0, z0, x1, z1] of boxes) {
     m.box(mat, tx + x0, fy, ty + z0, tx + x1, sill, ty + z1, col);
     m.box(mat, tx + x0, head, ty + z0, tx + x1, top, ty + z1, col);
   }
   const frame = color('#d8d0c0');
   if (horiz) {
-    m.box('grit', tx + 0.02, sill, ty + A - 0.02, tx + 0.98, sill + 0.05, ty + B + 0.02, frame);
-    m.box('grit', tx + 0.47, sill, ty + 0.47, tx + 0.53, head, ty + 0.53, frame);
+    m.box('grit', tx + 0.02, sill, ty + span.z0 - 0.02, tx + 0.98, sill + 0.05, ty + span.z1 + 0.02, frame);
+    m.box('grit', tx + 0.47, sill, ty + zc - 0.03, tx + 0.53, head, ty + zc + 0.03, frame);
   } else {
-    m.box('grit', tx + A - 0.02, sill, ty + 0.02, tx + B + 0.02, sill + 0.05, ty + 0.98, frame);
-    m.box('grit', tx + 0.47, sill, ty + 0.47, tx + 0.53, head, ty + 0.53, frame);
+    m.box('grit', tx + span.x0 - 0.02, sill, ty + 0.02, tx + span.x1 + 0.02, sill + 0.05, ty + 0.98, frame);
+    m.box('grit', tx + xc - 0.03, sill, ty + 0.47, tx + xc + 0.03, head, ty + 0.53, frame);
   }
   const g = [1, 1, 1];
   if (win === 1) {
-    if (horiz) m.quad('glass', [tx, sill, ty + 0.5], [tx + 1, sill, ty + 0.5], [tx + 1, head, ty + 0.5], [tx, head, ty + 0.5], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], g);
-    else m.quad('glass', [tx + 0.5, sill, ty + 1], [tx + 0.5, sill, ty], [tx + 0.5, head, ty], [tx + 0.5, head, ty + 1], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], g);
+    if (horiz) m.quad('glass', [tx, sill, ty + zc], [tx + 1, sill, ty + zc], [tx + 1, head, ty + zc], [tx, head, ty + zc], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], g);
+    else m.quad('glass', [tx + xc, sill, ty + 1], [tx + xc, sill, ty], [tx + xc, head, ty], [tx + xc, head, ty + 1], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], g);
   } else if (win === 2) {
-    // a few jagged shards left in the frame
     for (let i = 0; i < 3; i++) {
       const a = rand() * 0.8, h = 0.15 + rand() * 0.35;
-      if (horiz) m.tri('glass', [tx + a, sill + 0.05, ty + 0.5], [tx + a + 0.22, sill + 0.05, ty + 0.5], [tx + a + 0.1, sill + h, ty + 0.5], g);
-      else m.tri('glass', [tx + 0.5, sill + 0.05, ty + a], [tx + 0.5, sill + 0.05, ty + a + 0.22], [tx + 0.5, sill + h, ty + a + 0.1], g);
+      if (horiz) m.tri('glass', [tx + a, sill + 0.05, ty + zc], [tx + a + 0.22, sill + 0.05, ty + zc], [tx + a + 0.1, sill + h, ty + zc], g);
+      else m.tri('glass', [tx + xc, sill + 0.05, ty + a], [tx + xc, sill + 0.05, ty + a + 0.22], [tx + xc, sill + h, ty + a + 0.1], g);
     }
   } else if (win === 3) {
     const plank = color('#7a5c3a');
     for (const yy of [sill + 0.15, sill + 0.5, sill + 0.85]) {
       for (const side of [-1, 1]) {
-        const off = side * (T / 2 + 0.03);
-        if (horiz) m.box('wood', tx - 0.05, yy, ty + 0.5 + off - 0.02, tx + 1.05, yy + 0.2, ty + 0.5 + off + 0.02, plank);
-        else m.box('wood', tx + 0.5 + off - 0.02, yy, ty - 0.05, tx + 0.5 + off + 0.02, yy + 0.2, ty + 1.05, plank);
+        if (horiz) { const zz = side < 0 ? span.z0 - 0.04 : span.z1; m.box('wood', tx - 0.05, yy, ty + zz, tx + 1.05, yy + 0.2, ty + zz + 0.04, plank); }
+        else { const xx = side < 0 ? span.x0 - 0.04 : span.x1; m.box('wood', tx + xx, yy, ty - 0.05, tx + xx + 0.04, yy + 0.2, ty + 1.05, plank); }
       }
     }
   }
@@ -145,12 +147,15 @@ function doorFrame(m, w, tx, ty, fy) {
   const style = w.wallStyle[k];
   const mat = WALL_MAT[style], col = color(WALL_COL[style]);
   const d = w.doors.get(k);
+  const sp = beamSpan(w, tx, ty);
   const top = fy + WALL_H;
-  if (d && d.horizontal) m.box(mat, tx, fy + DOOR_H, ty + A, tx + 1, top, ty + B, col);
-  else m.box(mat, tx + A, fy + DOOR_H, ty, tx + B, top, ty + 1, col);
-  // threshold
-  if (d && d.horizontal) m.box('grit', tx, fy, ty + A, tx + 1, fy + 0.03, ty + B, color('#4a3a2a'));
-  else m.box('grit', tx + A, fy, ty, tx + B, fy + 0.03, ty + 1, color('#4a3a2a'));
+  if (d && d.horizontal) {
+    m.box(mat, tx, fy + DOOR_H, ty + sp.z0, tx + 1, top, ty + sp.z1, col);
+    m.box('grit', tx, fy, ty + sp.z0, tx + 1, fy + 0.03, ty + sp.z1, color('#4a3a2a'));
+  } else {
+    m.box(mat, tx + sp.x0, fy + DOOR_H, ty, tx + sp.x1, top, ty + 1, col);
+    m.box('grit', tx + sp.x0, fy, ty, tx + sp.x1, fy + 0.03, ty + 1, color('#4a3a2a'));
+  }
 }
 
 // Door leaf mesh with its pivot at the hinge
@@ -162,8 +167,9 @@ export function buildDoor(w, d, fy) {
   const leaf = m.build();
   const pivot = new THREE.Group();
   pivot.add(leaf);
-  if (d.horizontal) { pivot.position.set(d.tx + 0.02, fy, d.ty + 0.5); d.closedRot = 0; }
-  else { pivot.position.set(d.tx + 0.5, fy, d.ty + 0.02); d.closedRot = -Math.PI / 2; }
+  const sp = beamSpan(w, d.tx, d.ty);
+  if (d.horizontal) { pivot.position.set(d.tx + 0.02, fy, d.ty + (sp.z0 + sp.z1) / 2); d.closedRot = 0; }
+  else { pivot.position.set(d.tx + (sp.x0 + sp.x1) / 2, fy, d.ty + 0.02); d.closedRot = -Math.PI / 2; }
   pivot.rotation.y = d.closedRot;
   leaf.traverse((o) => { o.userData.door = d; });
   return pivot;
@@ -362,7 +368,7 @@ function furniture(m, w, tx, ty, fy, ch, joins, state, rand) {
     case 'r': {
       const [a, c, e, f] = ins(0.05);
       const col = color(['#6a3a32', '#3a4a5a', '#5a4a2a'][Math.floor(hash2(tx >> 2, ty >> 2, 21) * 3)]);
-      m.box('grit', x + a, y, z + c, x + e, y + 0.015, z + f, col);
+      m.box('grit', x + a, y + 0.005, z + c, x + e, y + 0.025, z + f, col);
       break;
     }
     case 'y': {

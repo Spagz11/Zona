@@ -37,6 +37,7 @@ export const WS = {
   BRICK: 1,
   PLASTER: 2,
   PANEL: 3,
+  CANVAS: 4,
 };
 
 // Furniture characters used in building templates.

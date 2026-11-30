@@ -23,8 +23,11 @@
     <div id="joystick">
       <div id="joy-base"><div id="joy-thumb"></div></div>
     </div>
+    <div id="scope" class="scope hidden"><div class="reticle"></div></div>
+    <div id="hurt"></div>
     <div id="crosshair"></div>
     <div id="target-label"></div>
+    <div id="ammo"></div>
 
     <button id="btn-settings" class="hud-btn top-right" aria-label="Settings">
       <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
@@ -41,6 +44,19 @@
       <button id="btn-crouch" class="hud-btn action small" aria-label="Crouch">
         <svg viewBox="0 0 24 24"><path d="M12 20l-7-8h4.5V4h5v8H19z"/></svg>
       </button>
+      <button id="btn-fire" class="hud-btn action" aria-label="Fire / attack">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M11 2h2v5h-2zm0 15h2v5h-2zM2 11h5v2H2zm15 0h5v2h-5z"/></svg>
+      </button>
+      <button id="btn-aim" class="hud-btn action small gun-only" aria-label="Aim">
+        <svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm-1 3h2v6h-2zm-2 2h6v2H9z"/></svg>
+      </button>
+      <button id="btn-reload" class="hud-btn action small gun-only" aria-label="Reload">
+        <svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+      </button>
+      <button id="btn-swap" class="hud-btn action small" aria-label="Swap weapon">
+        <svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3 1.4-1.4L22 8l-5.6 5.4L15 12l3-3H7zm10 10H6l3 3-1.4 1.4L2 16l5.6-5.4L9 12l-3 3h11z"/></svg>
+      </button>
+      <button id="btn-zoom" class="hud-btn action small hidden" aria-label="Zoom"><span>ZOOM</span></button>
       <button id="btn-inventory" class="hud-btn action small" aria-label="Inventory">
         <svg viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 1 6 0v1h1.5A3.5 3.5 0 0 1 20 8.5V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.5A3.5 3.5 0 0 1 7.5 5H9zm1.5 1h3V4a1.5 1.5 0 0 0-3 0zM8 12v3h8v-3z"/></svg>
       </button>

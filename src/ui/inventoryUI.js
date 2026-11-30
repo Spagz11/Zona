@@ -3,12 +3,13 @@
 
 import { SLOT_LABEL, conditionLevel } from '../items/defs.js';
 import { iconURL } from '../items/icons.js';
-import { Cargo } from '../items/inventory.js';
+import { Cargo, Equipment } from '../items/inventory.js';
+import { rounds } from '../game/guns.js';
 import { SVG } from './icons.js';
 import { heatState, hungerState, thirstState, healthState } from '../game/survival.js';
 
 const $ = (id) => document.getElementById(id);
-const SLOT_ORDER = [['head', 'gloves'], ['torso', 'vest'], ['legs', 'back'], ['feet', 'hands']];
+const SLOT_ORDER = [['head', 'torso', 'vest'], ['gloves', 'legs', 'back'], ['feet', 'shoulder', 'hands']];
 const VIC_W = 6;
 
 function fmtTime(s) {
@@ -92,6 +93,8 @@ export class InventoryUI {
     if (item.def.stack && item.qty > 1) q = `${item.qty}`;
     else if (item.def.liquid) q = item.qty > 0 ? `${Math.round(item.qty / item.def.liquid.capacity * 100)}%` : 'empty';
     else if (item.def.kit) q = `${item.qty}×`;
+    else if (item.def.mag) q = `${item.qty}`;
+    else if (item.def.gun) q = item.def.gun.internal || item.mag ? `${rounds(item)}` : null;
     if (q) { const s = document.createElement('b'); s.className = 'qty'; s.textContent = q; el.appendChild(s); }
   }
 
@@ -225,6 +228,14 @@ export class InventoryUI {
     if (d.liquid) lines.push(`${it.qty} / ${d.liquid.capacity} ml${it.contents ? ` of ${it.contents}` : ''}`);
     if (d.kit) lines.push(`${it.qty} use${it.qty === 1 ? '' : 's'} left`);
     if (d.stack) lines.push(`${it.qty} / ${d.stack}`);
+    if (d.gun) {
+      lines.push(d.gun.internal ? `${it.loaded} / ${d.gun.internal} rounds` : it.mag ? `${it.mag.name}: ${it.mag.qty} / ${it.mag.def.mag.capacity}` : 'No magazine');
+      const atts = Object.values(it.att).filter(Boolean).map((a) => a.name);
+      if (atts.length) lines.push(atts.join(', '));
+      lines.push(d.gun.caliber);
+    }
+    if (d.mag) lines.push(`${it.qty} / ${d.mag.capacity} rounds of ${d.mag.caliber}`);
+    if (d.att) lines.push(d.att.zoom ? `${d.att.zoom}${d.att.zoomMax ? `-${d.att.zoomMax}` : ''}x` : d.att.slot);
     $('inv-detail-body').innerHTML = `
       <div class="det-icon" style="aspect-ratio:${it.w}/${it.h}"><img src="${iconURL(d)}"></div>
       <div class="det-text"><h3>${d.name}</h3><p class="det-meta">${lines.join(' · ')}</p><p class="det-desc">${d.desc || ''}</p></div>`;
@@ -273,7 +284,7 @@ export class InventoryUI {
     const slotEl = under.closest('[data-target="slot"]');
     if (slotEl) {
       const slot = slotEl.dataset.slot;
-      const ok = slot === 'hands' || d.item.def.slot === slot;
+      const ok = Equipment.fits(d.item, slot);
       return { kind: 'slot', slot, ok };
     }
     const gridEl = under.closest('.inv-grid');

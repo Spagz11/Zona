@@ -16,7 +16,16 @@ A top-down open-world survival game set in a fictional post-Soviet region, built
 
 The original top-down 2D version is still playable in [`legacy-2d/`](legacy-2d/).
 
-Next: combat (melee, firearms with attachments and magnified scopes), the infected, and the full map.
+**Phase 3 – Combat & the infected**
+- Fists and melee weapons (knives, hatchet, crowbar, bat, shovel, wrench) with condition wear
+- 9 firearms (Makarov, Kedr, IZh-43, Mosin, SKS, CZ 527, AKM, SVD, M4), magazines, 5 calibres
+- Attachments: Kobra, PSO-1 4x, PU 3.5x, 4–12x hunting scope, ACOG, M68, suppressors, compensator, weapon light
+- Real bullet travel with velocity and drop, recoil, reloading, aim down sights, full-screen scopes with reticles, extended view distance when scoped
+- The infected: sight and hearing (footsteps, doors, gunshots), chasing, opening doors, attacking, bleeding; headshots, staggering, loot on bodies
+- Military checkpoint camp with a guard tower; hunters' shacks have hunting rifles
+- Synthesised positional sound: gunshots with echo, footsteps by surface, infected groans, doors, wind and leaves
+
+Next: day/night and weather, the full map, then bandits, soldiers and other survivors.
 
 ## Tech
 

@@ -3,6 +3,7 @@
 
 import { Item, Equipment, canStoreIn } from '../items/inventory.js';
 import { REPAIR_KITS } from '../items/defs.js';
+import * as G2 from './guns.js';
 import { S, G } from '../world/tiles.js';
 
 export const PICKUP_RANGE = 1.7; // tiles
@@ -69,9 +70,9 @@ export class PlayerInventory {
 
   // Wear clothing / put in hands. Whatever was there goes back where the new item came from, or to the ground.
   equip(item, slot) {
-    slot = slot || item.def.slot;
+    slot = slot || item.def.slot || (item.def.shoulder ? 'shoulder' : null);
     if (!slot) return false;
-    if (slot !== 'hands' && item.def.slot !== slot) return false;
+    if (!Equipment.fits(item, slot)) return false;
     const current = this.eq.slots[slot];
     if (current === item) return true;
     const fromGround = this.groundEntry(item);
@@ -96,8 +97,104 @@ export class PlayerInventory {
     const loc = this.eq.locate(item);
     if (!loc || !loc.slot) return;
     this.eq.slots[loc.slot] = null;
-    if (!this.eq.autoStore(item, { allowEquip: false, allowHands: loc.slot !== 'hands' })) this.dropAt(item, this.player.x, this.player.y);
+    if (loc.slot === 'hands' && item.def.shoulder && !this.eq.slots.shoulder) this.eq.slots.shoulder = item;
+    else if (!this.eq.autoStore(item, { allowEquip: false, allowHands: loc.slot !== 'hands' })) this.dropAt(item, this.player.x, this.player.y);
     this.changed();
+  }
+
+  // Put something into pockets, or on the ground if there is no room
+  storeOrDrop(item) {
+    if (this.eq.mergeStack(item)) return;
+    if (!this.eq.autoStore(item, { allowEquip: false, allowHands: false })) this.dropAt(item, this.player.x, this.player.y);
+  }
+
+  // --- Firearms -----------------------------------------------------------------
+  insertMag(gun, mag) {
+    this.detach(mag);
+    const old = gun.mag;
+    gun.mag = mag;
+    if (old) this.storeOrDrop(old);
+    this.changed();
+  }
+  removeMag(gun) {
+    const m = gun.mag;
+    if (!m) return;
+    gun.mag = null;
+    this.storeOrDrop(m);
+    this.changed();
+  }
+  fillMag(mag) {
+    const n = G2.loadRounds(this.eq, mag, mag.def.mag.caliber, mag.def.mag.capacity - mag.qty, Infinity, (st) => this.detach(st));
+    mag.qty += n;
+    this.scene.controls.toast(n ? `Loaded ${n} round${n === 1 ? '' : 's'}` : 'No matching ammo');
+    this.changed();
+  }
+  emptyMag(mag) {
+    const a = G2.makeAmmo(mag.def.mag.caliber, mag.qty);
+    mag.qty = 0;
+    if (a) this.storeOrDrop(a);
+    this.changed();
+  }
+  loadInternal(gun, max = Infinity) {
+    const g = gun.def.gun;
+    const n = G2.loadRounds(this.eq, gun, g.caliber, g.internal - gun.loaded, max, (st) => this.detach(st));
+    gun.loaded += n;
+    this.changed();
+    return n;
+  }
+  unloadInternal(gun) {
+    const a = G2.makeAmmo(gun.def.gun.caliber, gun.loaded);
+    gun.loaded = 0;
+    if (a) this.storeOrDrop(a);
+    this.changed();
+  }
+  attach(gun, att) {
+    const slot = att.def.att.slot;
+    this.detach(att);
+    const old = gun.att[slot];
+    gun.att[slot] = att;
+    if (old) this.storeOrDrop(old);
+    this.changed();
+  }
+  detachAtt(gun, slot) {
+    const a = gun.att[slot];
+    if (!a) return;
+    gun.att[slot] = null;
+    this.storeOrDrop(a);
+    this.changed();
+  }
+
+  gunActions(item) {
+    const a = [];
+    const all = this.eq.allItems();
+    const guns = all.filter(G2.isGun);
+    const def = item.def;
+    if (def.gun) {
+      const g = def.gun;
+      if (g.mag) {
+        const m = G2.bestMag(this.eq, item);
+        if (m) a.push({ label: `Insert magazine (${m.qty})`, fn: () => this.insertMag(item, m), main: true });
+        if (item.mag) a.push({ label: 'Remove magazine', fn: () => this.removeMag(item) });
+      } else {
+        if (item.loaded < g.internal && G2.ammoStacks(this.eq, g.caliber).length) a.push({ label: 'Load rounds', fn: () => this.loadInternal(item), main: true });
+        if (item.loaded > 0) a.push({ label: 'Unload rounds', fn: () => this.unloadInternal(item) });
+      }
+      for (const [slot, att] of Object.entries(item.att)) if (att) a.push({ label: `Detach ${att.name}`, fn: () => this.detachAtt(item, slot) });
+    }
+    if (def.mag) {
+      if (item.qty < def.mag.capacity && G2.ammoStacks(this.eq, def.mag.caliber).length) a.push({ label: 'Fill with ammo', fn: () => this.fillMag(item), main: true });
+      if (item.qty > 0) a.push({ label: 'Empty magazine', fn: () => this.emptyMag(item) });
+      for (const gun of guns) if (gun.def.gun.mag === item.id) a.push({ label: `Insert into ${gun.name}`, fn: () => this.insertMag(gun, item) });
+    }
+    if (def.ammo) {
+      for (const m of all.filter((it) => it.def.mag && it.def.mag.caliber === def.ammo && it.qty < it.def.mag.capacity).slice(0, 2)) a.push({ label: `Load into ${m.name}`, fn: () => this.fillMag(m) });
+      for (const gun of guns.filter((gg) => gg.def.gun.internal && gg.def.gun.caliber === def.ammo && gg.loaded < gg.def.gun.internal)) a.push({ label: `Load into ${gun.name}`, fn: () => this.loadInternal(gun) });
+    }
+    if (def.att) {
+      for (const gun of guns) if (G2.canMount(gun, item)) a.push({ label: `Attach to ${gun.name}`, fn: () => this.attach(gun, item), main: true });
+      if (!guns.some((gun) => G2.canMount(gun, item))) a.push({ label: 'No compatible weapon', disabled: true });
+    }
+    return a;
   }
 
   // Put an item at a specific grid position inside a worn container
@@ -195,7 +292,11 @@ export class PlayerInventory {
     const sv = this.scene.survival;
     if (item.def.heal) sv.health = Math.min(100, sv.health + item.def.heal);
     if (item.def.regen) sv.regen = Math.max(sv.regen, item.def.regen);
+    const wasBleeding = sv.bleed > 0;
+    if (item.id === 'bandage' || item.id === 'first_aid') sv.bleed = 0;
+    else if (item.id === 'rags') sv.bleed = Math.max(0, sv.bleed - 1);
     this.consume(item);
+    if (wasBleeding && sv.bleed === 0) this.scene.status.handle([{ stat: 'bleed', changed: true }], sv);
     this.scene.status.flash('health', item.def.regen ? 'Healing faster' : 'Patched up', 'good');
     this.changed();
   }
@@ -222,7 +323,7 @@ export class PlayerInventory {
     const def = item.def;
     const onGround = this.isOnGround(item);
     const loc = this.eq.locate(item);
-    const worn = loc && loc.slot && loc.slot !== 'hands';
+    const worn = loc && loc.slot && loc.slot !== 'hands' && loc.slot !== 'shoulder';
     const inHands = loc && loc.slot === 'hands';
 
     if (def.food) a.push({ label: def.food.drink ? 'Drink' : def.food.canned ? 'Open & eat' : 'Eat', fn: () => this.eat(item), main: true });
@@ -233,10 +334,12 @@ export class PlayerInventory {
       if (item.qty > 0) a.push({ label: 'Empty', fn: () => this.emptyOut(item) });
     }
     if (def.cat === 'medical') a.push({ label: 'Use', fn: () => this.useMedical(item), main: true });
+    a.push(...this.gunActions(item));
     if (def.slot && !worn) a.push({ label: 'Wear', fn: () => this.equip(item), main: !def.food });
+    if (def.shoulder && !(loc && loc.slot === 'shoulder')) a.push({ label: 'Sling on shoulder', fn: () => this.equip(item, 'shoulder') });
     if (worn) a.push({ label: 'Take off', fn: () => this.unequip(item) });
     if (onGround) a.push({ label: 'Take', fn: () => this.take(item), main: !def.slot });
-    if (!inHands && !worn && (def.cat === 'melee' || def.cat === 'tool')) a.push({ label: 'Put in hands', fn: () => this.equip(item, 'hands') });
+    if (!inHands && (def.cat === 'melee' || def.cat === 'tool' || def.cat === 'firearm')) a.push({ label: 'Put in hands', fn: () => this.equip(item, 'hands'), main: def.cat === 'firearm' && !a.some((x) => x.main) });
     if (inHands) a.push({ label: 'Put away', fn: () => this.unequip(item) });
     if (def.repair && item.cond > 0 && item.cond < 70) {
       const kit = this.kitFor(item);

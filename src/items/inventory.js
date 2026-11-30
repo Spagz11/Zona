@@ -18,6 +18,12 @@ export class Item {
     else if (def.stack) this.qty = 1;
     else if (def.liquid) this.qty = def.liquid.capacity;
     else if (def.kit) this.qty = def.uses;
+    else if (def.mag) this.qty = 0;
+    if (def.gun) {
+      this.att = {};                      // attachments by slot: optic, muzzle, light
+      this.mag = null;                    // attached magazine (magazine-fed guns)
+      this.loaded = opts.loaded || 0;     // rounds in an internal magazine
+    }
     if (def.liquid) this.contents = opts.contents || (this.qty > 0 ? def.liquid.contents : null);
     this.cargo = def.cargo ? new Cargo(def.cargo[0], def.cargo[1]) : null;
   }
@@ -31,12 +37,23 @@ export class Item {
     if (this.qty !== undefined) o.qty = this.qty;
     if (this.contents !== undefined) o.contents = this.contents;
     if (this.cargo && this.cargo.items.length) o.cargo = this.cargo.items.map((e) => ({ x: e.x, y: e.y, item: e.item.toJSON() }));
+    if (this.def.gun) {
+      if (this.loaded) o.loaded = this.loaded;
+      if (this.mag) o.mag = this.mag.toJSON();
+      const att = {};
+      for (const [k, v] of Object.entries(this.att)) if (v) att[k] = v.toJSON();
+      if (Object.keys(att).length) o.att = att;
+    }
     return o;
   }
   static fromJSON(o) {
     if (!ITEMS[o.id]) return null;
     const it = new Item(o.id, o);
     if (o.cargo && it.cargo) for (const e of o.cargo) { const c = Item.fromJSON(e.item); if (c) it.cargo.items.push({ x: e.x, y: e.y, item: c }); }
+    if (it.def.gun) {
+      if (o.mag) it.mag = Item.fromJSON(o.mag);
+      for (const [k, v] of Object.entries(o.att || {})) it.att[k] = Item.fromJSON(v);
+    }
     return it;
   }
 }
@@ -100,6 +117,7 @@ export class Equipment {
   // Put an item somewhere sensible. Returns true if stored.
   autoStore(item, { allowHands = true, allowEquip = true } = {}) {
     if (allowEquip && item.def.slot && !this.slots[item.def.slot]) { this.slots[item.def.slot] = item; return true; }
+    if (allowEquip && item.def.shoulder && !this.slots.shoulder) { this.slots.shoulder = item; return true; }
     for (const owner of this.containers()) {
       if (!canStoreIn(item, owner)) continue;
       const spot = owner.cargo.findSpot(item);
@@ -132,6 +150,13 @@ export class Equipment {
       if (it.cargo) for (const e of it.cargo.items) out.push(e.item);
     }
     return out;
+  }
+
+  // Can this item go in this equipment slot?
+  static fits(item, slot) {
+    if (slot === 'hands') return true;
+    if (slot === 'shoulder') return !!item.def.shoulder;
+    return item.def.slot === slot;
   }
 
   insulation() {

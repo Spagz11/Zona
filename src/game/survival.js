@@ -23,6 +23,7 @@ export class Survival {
     this.water = saved?.water ?? 65;
     this.heat = saved?.heat ?? 0;
     this.regen = saved?.regen ?? 0;     // seconds of boosted healing left
+    this.bleed = saved?.bleed ?? 0;     // number of open wounds
     this.alive = saved?.alive ?? 0;     // seconds survived this life
     this.lastHit = null;
     this._prev = this.snapshot();
@@ -30,7 +31,7 @@ export class Survival {
   }
 
   snapshot() {
-    return { hunger: hungerState(this.energy), thirst: thirstState(this.water), heat: heatState(this.heat).key, health: healthState(this.health) };
+    return { hunger: hungerState(this.energy), thirst: thirstState(this.water), heat: heatState(this.heat).key, health: healthState(this.health), bleed: this.bleed > 0 ? 'Bleeding' : 'Not bleeding' };
   }
 
   // Returns a list of notable changes for the HUD
@@ -50,7 +51,8 @@ export class Survival {
     if (this.energy <= 0) { this.energy = 0; dmg += 0.25 * dt; this.lastHit = 'starvation'; }
     if (this.water <= 0) { this.water = 0; dmg += 0.35 * dt; this.lastHit = 'dehydration'; }
     if (this.heat < -0.6) { dmg += 0.15 * dt; this.lastHit = 'hypothermia'; }
-    if (this.energy > 40 && this.water > 40 && this.heat > -0.3 && this.health < 100) heal += 0.04 * dt * (this.regen > 0 ? 3 : 1);
+    if (this.bleed > 0) { dmg += 0.22 * this.bleed * dt; this.lastHit = 'bleeding'; }
+    if (this.energy > 40 && this.water > 40 && this.heat > -0.3 && this.health < 100 && !this.bleed) heal += 0.04 * dt * (this.regen > 0 ? 3 : 1);
     if (this.regen > 0) this.regen -= dt;
     this.health = Math.max(0, Math.min(100, this.health - dmg + heal));
     this.energy = Math.min(100, this.energy);
@@ -61,12 +63,12 @@ export class Survival {
     if (this._dmgAcc >= 1) { events.push({ stat: 'health', dir: -1 }); this._dmgAcc = 0; }
     if (this._healAcc >= 5) { events.push({ stat: 'health', dir: 1 }); this._healAcc = 0; }
     const now = this.snapshot();
-    for (const k of ['hunger', 'thirst', 'heat', 'health']) if (now[k] !== this._prev[k]) events.push({ stat: k, changed: true });
+    for (const k of ['hunger', 'thirst', 'heat', 'health', 'bleed']) if (now[k] !== this._prev[k]) events.push({ stat: k, changed: true });
     this._prev = now;
     return events;
   }
 
   get dead() { return this.health <= 0; }
 
-  toJSON() { return { health: this.health, energy: this.energy, water: this.water, heat: this.heat, regen: this.regen, alive: this.alive }; }
+  toJSON() { return { health: this.health, energy: this.energy, water: this.water, heat: this.heat, regen: this.regen, alive: this.alive, bleed: this.bleed }; }
 }
