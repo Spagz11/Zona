@@ -14,7 +14,7 @@ export function dressWorld(w, seed) {
   dressOutdoors(w, mulberry32(seed + 4242));
 }
 
-function dressBuilding(w, b, rand) {
+export function dressBuilding(w, b, rand) {
   // How far gone is this place? 0 = tidy, 1 = trashed
   b.decay = 0.25 + rand() * 0.75;
   b.ivy = rand() < 0.5 ? 0.3 + rand() * 0.7 : 0;

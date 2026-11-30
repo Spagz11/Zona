@@ -1,0 +1,108 @@
+// Where loot spawns and what it is. Each kind of building has its own loot
+// table; furniture like fridges and wardrobes have their own too.
+
+import { Item } from './inventory.js';
+import { ITEMS } from './defs.js';
+import { FURNITURE } from '../world/tiles.js';
+import { G } from '../world/tiles.js';
+
+const T = {
+  home: { beans: 6, tushonka: 4, sardines: 4, peaches: 4, crackers: 5, chocolate: 4, bread: 5, soda: 5, water_bottle: 5, vodka: 3, bandage: 3, rags: 5, painkillers: 3, vitamins: 2, can_opener: 3, kitchen_knife: 3, screwdriver: 2, flashlight: 2, battery: 3, matches: 4, sewing_kit: 2, duct_tape: 2, knit_cap: 2, baseball_cap: 2, tshirt: 3, striped_shirt: 2, hoodie: 3, track_jacket: 2, raincoat: 1, quilted_jacket: 1, jeans: 3, track_pants: 3, sneakers: 2, wool_gloves: 2, ushanka: 1, school_bag: 1.5, tourist_bag: 0.5, baseball_bat: 1, first_aid: 0.3 },
+  fridge: { beans: 2, tushonka: 2, peaches: 3, soda: 6, water_bottle: 5, vodka: 4, bread: 3, apple: 3, potato: 2 },
+  wardrobe: { tshirt: 3, striped_shirt: 2, hoodie: 3, track_jacket: 2, raincoat: 2, quilted_jacket: 2, jeans: 3, track_pants: 3, cargo_pants: 1, sneakers: 2, work_boots: 1, knit_cap: 2, ushanka: 1.5, baseball_cap: 2, wool_gloves: 2, school_bag: 2, tourist_bag: 1, hunting_vest: 0.5, sewing_kit: 1 },
+  shop: { beans: 6, tushonka: 5, sardines: 6, peaches: 5, crackers: 6, chocolate: 6, bread: 3, soda: 8, water_bottle: 7, vodka: 5, matches: 4, battery: 4, duct_tape: 2, can_opener: 2, painkillers: 2, vitamins: 2 },
+  farm: { hatchet: 3, shovel: 3, crowbar: 2, pipe_wrench: 2, screwdriver: 3, duct_tape: 3, whetstone: 3, leather_kit: 2, work_gloves: 4, rubber_boots: 3, work_boots: 2, quilted_jacket: 3, cargo_pants: 3, hunting_vest: 1.5, hunting_bag: 0.7, tourist_bag: 1, canteen: 1.5, potato: 4, apple: 2, matches: 3, flashlight: 2, battery: 2, vodka: 2, rags: 3 },
+  police: { police_jacket: 4, first_aid: 2, bandage: 4, painkillers: 3, flashlight: 4, battery: 4, canteen: 3, crowbar: 2, military_boots: 1.5, gorka_jacket: 0.6, gorka_pants: 0.6, hunting_knife: 1.5, duct_tape: 2, water_bottle: 3, tushonka: 3, baseball_cap: 1, mountain_bag: 0.25, cargo_pants: 2 },
+};
+
+const BUILDING_TABLE = { izba: 'home', cottage: 'home', brickHouse: 'home', shop: 'shop', barn: 'farm', shed: 'farm', policePost: 'police' };
+const FURN_TABLE = { R: 'fridge', A: 'wardrobe', L: 'police', w: 'farm' };
+// Furniture you can find things on or in
+const SURFACES = new Set(['T', 'C', 'k', 'S', 'A', 'R', 'L', 'w', 'x', 'n', 'K', 'o', 'v', 'B', 'b', 'F', 'H']);
+
+function weighted(table, rand) {
+  const entries = Object.entries(table).filter(([id]) => ITEMS[id]);
+  const total = entries.reduce((a, [, w]) => a + w, 0);
+  let r = rand() * total;
+  for (const [id, w] of entries) { r -= w; if (r <= 0) return id; }
+  return entries[0][0];
+}
+
+// Randomise condition, fill level and stack size like found loot
+export function makeLoot(id, rand = Math.random) {
+  const def = ITEMS[id];
+  const r = rand();
+  const cond = r < 0.4 ? 70 + rand() * 30 : r < 0.7 ? 50 + rand() * 20 : r < 0.9 ? 30 + rand() * 20 : 5 + rand() * 25;
+  const opts = { cond: def.cat === 'food' || def.cat === 'medical' ? 100 : cond };
+  if (def.stack) opts.qty = 1 + Math.floor(rand() * def.stack);
+  if (def.liquid) { const f = rand(); opts.qty = f < 0.3 ? 0 : Math.round(def.liquid.capacity * (0.25 + rand() * 0.75) / 50) * 50; }
+  if (def.kit) opts.qty = 1 + Math.floor(rand() * def.uses);
+  return new Item(id, opts);
+}
+
+// Fill one building with loot. Returns the number of items placed.
+export function spawnBuildingLoot(world, b, rand = Math.random, scale = 1) {
+  const table = BUILDING_TABLE[b.name] || 'home';
+  const spots = [];
+  for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) {
+    if (world.buildingAt(x, y) !== b.id) continue;
+    const ch = world.getFurn(x, y);
+    if (ch && SURFACES.has(ch)) spots.push({ x, y, ch, weight: 3 });
+    else if (!world.isSolid(x, y) && !world.doors.has(world.idx(x, y))) spots.push({ x, y, ch: null, weight: 1 });
+  }
+  if (!spots.length) return 0;
+  const n = Math.max(1, Math.round(spots.length * 0.09 * (0.6 + rand() * 0.8) * scale));
+  const totalW = spots.reduce((a, s) => a + s.weight, 0);
+  let placed = 0;
+  for (let i = 0; i < n; i++) {
+    let r = rand() * totalW, spot = spots[0];
+    for (const s of spots) { r -= s.weight; if (r <= 0) { spot = s; break; } }
+    const tableKey = (spot.ch && FURN_TABLE[spot.ch]) || table;
+    const id = weighted(T[tableKey], rand);
+    world.items.push({ item: makeLoot(id, rand), x: spot.x + 0.2 + rand() * 0.6, y: spot.y + 0.2 + rand() * 0.6, b: b.id, on: spot.ch || null });
+    placed++;
+  }
+  return placed;
+}
+
+export function spawnGardenLoot(world, rand = Math.random) {
+  for (let y = 0; y < world.height; y++) for (let x = 0; x < world.width; x++) {
+    if (world.ground[world.idx(x, y)] !== G.GARDEN || world.isSolid(x, y)) continue;
+    if (rand() < 0.035) world.items.push({ item: makeLoot(rand() < 0.75 ? 'potato' : 'apple', rand), x: x + 0.5, y: y + 0.5, b: -1 });
+  }
+}
+
+export function spawnAllLoot(world) {
+  world.items = [];
+  for (const b of world.buildings) { b.lootTime = Date.now(); spawnBuildingLoot(world, b); }
+  spawnGardenLoot(world);
+}
+
+// Top up buildings the player has been away from for a while
+export function respawnLoot(world, player, now = Date.now()) {
+  const RESPAWN_MS = 30 * 60 * 1000;
+  for (const b of world.buildings) {
+    if (now - (b.lootTime || 0) < RESPAWN_MS) continue;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    if (Math.hypot(cx - player.x, cy - player.y) < 45) continue;
+    const have = world.items.filter((e) => e.b === b.id).length;
+    b.lootTime = now;
+    if (have < 2) spawnBuildingLoot(world, b, Math.random, 0.7);
+  }
+}
+
+// What a fresh survivor wakes up wearing
+export function starterKit(rand = Math.random) {
+  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const worn = () => 45 + rand() * 45;
+  const items = {
+    torso: new Item(pick(['tshirt', 'tshirt', 'striped_shirt', 'hoodie', 'track_jacket']), { cond: worn() }),
+    legs: new Item(pick(['jeans', 'track_pants', 'track_pants']), { cond: worn() }),
+    feet: new Item('sneakers', { cond: worn() }),
+  };
+  const extras = [new Item('rags', { qty: 2 })];
+  if (rand() < 0.5) extras.push(new Item('apple'));
+  return { items, extras };
+}
+
+export function isSurface(ch) { return ch && SURFACES.has(ch) && FURNITURE[ch]; }

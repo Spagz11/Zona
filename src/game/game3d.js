@@ -1,0 +1,658 @@
+// The first-person game: renderer, world streaming, player movement,
+// interaction, survival and saving.
+
+import * as THREE from '../../lib/three.module.min.js';
+import { buildRegion } from '../world/region.js';
+import { initMaterials, MAT, shared, setAnisotropy, canvasTex } from '../render3d/materials.js';
+import { Terrain, TCHUNK } from '../render3d/terrain.js';
+import { Vegetation } from '../render3d/vegetation.js';
+import { buildBuilding, buildDoor, FURN_TOP } from '../render3d/buildings.js';
+import { carMesh, poleMesh, wireLines, wellMesh, standMesh, chunkProps } from '../render3d/props.js';
+import { Mesher, color } from '../render3d/mesher.js';
+import { moveCircle, circleHitsRects } from './collide.js';
+import { S } from '../world/tiles.js';
+import { spawnAllLoot, respawnLoot, starterKit } from '../items/loot.js';
+import { Equipment } from '../items/inventory.js';
+import { iconCanvas } from '../items/icons.js';
+import { PlayerInventory } from './playerInv.js';
+import { Survival } from './survival.js';
+import { StatusHUD } from '../ui/status.js';
+import { InventoryUI } from '../ui/inventoryUI.js';
+import { loadSave, writeSave, restoreWorld } from './save.js';
+import { makeCanvas } from '../render/art.js';
+import { hash2 } from '../rng.js';
+
+const R = 0.28;           // player radius
+const EYE = 1.62, EYE_CROUCH = 1.0;
+const WALK = 2.0, RUN = 5.0, CROUCH = 1.3;
+const QUALITY = {
+  low: { ratio: 1, shadows: 0, view: 95, grass: 24 },
+  med: { ratio: 1.5, shadows: 1024, view: 140, grass: 40 },
+  high: { ratio: 2, shadows: 2048, view: 190, grass: 56 },
+};
+
+export class Game {
+  constructor(controls) {
+    this.controls = controls;
+    this.chunks = new Map();
+    this.itemMeshes = new Map();
+    this.bodies = [];
+    this.lives = 1;
+    this.isDead = false;
+  }
+
+  init() {
+    const c = this.controls;
+    // ---- Renderer, scene, camera --------------------------------------------
+    const q = QUALITY[c.settings.quality] || QUALITY.med;
+    this.renderer = new THREE.WebGLRenderer({ antialias: c.settings.quality === 'high', powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = q.shadows > 0;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.getElementById('game').appendChild(this.renderer.domElement);
+    setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+    initMaterials();
+
+    this.scene = new THREE.Scene();
+    const fogCol = new THREE.Color('#a9ada2');
+    this.scene.background = fogCol;
+    this.scene.fog = new THREE.Fog(fogCol, q.view * 0.25, q.view);
+    this.camera = new THREE.PerspectiveCamera(+c.settings.fov || 75, window.innerWidth / window.innerHeight, 0.05, q.view + 20);
+    this.camera.rotation.order = 'YXZ';
+    this.sky();
+
+    // Overcast late-autumn light
+    this.hemi = new THREE.HemisphereLight(0xd4dade, 0x6a6250, 1.9);
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xfff0dc, 1.25);
+    this.sun.castShadow = q.shadows > 0;
+    this.sun.shadow.mapSize.set(q.shadows || 1024, q.shadows || 1024);
+    const sc = this.sun.shadow.camera;
+    sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 160;
+    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.04;
+    this.sunDir = new THREE.Vector3(-0.55, 0.62, -0.35).normalize();
+    this.scene.add(this.sun, this.sun.target);
+    this.quality = q;
+
+    // ---- World -------------------------------------------------------------
+    const w = this.world = buildRegion();
+    const save = loadSave();
+    if (save) restoreWorld(w, save);
+    else { for (const d of w.doors.values()) if (d.startOpen) d.open = true; spawnAllLoot(w); }
+    this.bodies = save?.bodies || [];
+    this.lives = save?.lives || 1;
+
+    this.terrain = new Terrain(w);
+    this.veg = new Vegetation(w);
+    this.static = new THREE.Group();
+    this.scene.add(this.static);
+    this.buildings = [];
+    for (const b of w.buildings) {
+      const g = buildBuilding(w, b, this.terrain.tiles);
+      g.userData.building = b;
+      this.static.add(g);
+      this.buildings.push(g);
+    }
+    this.doorMeshes = [];
+    for (const d of w.doors.values()) {
+      const b = w.buildings[d.building];
+      const pivot = buildDoor(w, d, b.floorY);
+      d.mesh = pivot;
+      if (d.open) pivot.rotation.y = d.closedRot + (d.tx % 2 ? Math.PI / 2 : -Math.PI / 2);
+      this.static.add(pivot);
+      this.doorMeshes.push(pivot);
+    }
+    for (const car of w.cars) this.static.add(carMesh(car, w.heightAt(car.x, car.y)));
+    for (const p of w.props) {
+      if (p.type === 'pole') this.static.add(poleMesh(p.tx + 0.5, w.heightAt(p.tx + 0.5, p.ty + 0.5), p.ty + 0.5));
+      if (p.type === 'well') this.static.add(wellMesh(p.tx + 0.5, w.heightAt(p.tx + 0.5, p.ty + 0.5), p.ty + 0.5));
+    }
+    wireLines(w, this.static);
+    for (const s of w.stands) {
+      s.groundY = w.heightAt(s.x, s.z);
+      s.ladder = { x: s.x + Math.cos(s.angle) * 1.5, z: s.z + Math.sin(s.angle) * 1.5 };
+      this.static.add(standMesh(s, s.groundY));
+    }
+    this.water();
+    this.tvs();
+    this.drawBodies();
+
+    // ---- Player -------------------------------------------------------------
+    const saved = save && !save.dead ? save.player : null;
+    const spawn = saved && !circleHitsRects(w, saved, R) ? saved : this.randomSpawn();
+    this.player = { x: spawn.x, y: spawn.y, angle: spawn.angle || 0, pitch: 0, feetY: 0, vy: 0, crouch: 0, bob: 0, standing: null };
+    this.player.feetY = this.groundAt(this.player.x, this.player.y);
+    this.survival = new Survival(saved ? save.survival : null);
+    this.inv = new PlayerInventory(this, saved ? Equipment.fromJSON(save.equipment) : new Equipment());
+    if (!saved) this.inv.wearStarter(starterKit());
+    this.status = new StatusHUD();
+    this.invUI = new InventoryUI(this);
+
+    // ---- Input hooks ----------------------------------------------------------
+    c.interactHandler = () => this.interact();
+    c.inventoryHandler = () => this.openInventory();
+    c.newLifeHandler = () => this.newLife(true);
+    c.onChange = (s) => this.applySettings(s);
+    document.getElementById('btn-respawn').onclick = () => this.newLife(false);
+    const saveNow = () => { if (!this.isDead) writeSave(this); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+    window.addEventListener('pagehide', saveNow);
+    window.addEventListener('resize', () => this.resize());
+    window.__zonaScene = this;
+
+    this.raycaster = new THREE.Raycaster();
+    this.raycaster.far = 3;
+    this.timers = { save: 0, loot: 0, items: 0, target: 0, fps: 0, status: 0 };
+    this.target = null;
+
+    // build the chunks around the player before the first frame
+    for (let i = 0; i < 200; i++) if (!this.streamChunks(true)) break;
+    this.syncItems();
+    if (!saved) setTimeout(() => this.controls.toast(save ? 'You wake up somewhere new...' : 'You wake up by the road. Find food, water and warm clothes.', 4500), 600);
+
+    this.last = performance.now();
+    const loop = (t) => { this.frame(t); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+
+  // ---- Scenery helpers -------------------------------------------------------
+  sky() {
+    const geo = new THREE.SphereGeometry(400, 16, 12);
+    const cols = [];
+    const pos = geo.attributes.position;
+    const top = new THREE.Color('#7f8c96'), hor = new THREE.Color('#a9ada2');
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.max(0, pos.getY(i) / 400);
+      const c = hor.clone().lerp(top, Math.pow(t, 0.6));
+      cols.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    this.skyMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    this.skyMesh.renderOrder = -1;
+    this.scene.add(this.skyMesh);
+  }
+
+  water() {
+    const w = this.world;
+    const m = new Mesher();
+    for (let y = 0; y < w.height; y++) for (let x = 0; x < w.width; x++) {
+      if (w.ground[w.idx(x, y)] !== 10) continue;
+      const L = w.waterLevel;
+      m.quad(MAT.water, [x - 0.3, L, y + 1.3], [x + 1.3, L, y + 1.3], [x + 1.3, L, y - 0.3], [x - 0.3, L, y - 0.3], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1]);
+    }
+    const g = m.build({ castShadow: false });
+    this.static.add(g);
+  }
+
+  tvs() {
+    const w = this.world;
+    const { c, ctx } = makeCanvas(16, 12);
+    this.tvCanvas = { c, ctx };
+    this.tvTex = canvasTex(c, { repeat: false });
+    this.tvLights = [];
+    for (const tv of w.tvs) {
+      const tx = Math.floor(tv.x), ty = Math.floor(tv.y);
+      const b = w.buildings[w.buildingAt(tx, ty)];
+      const fy = b ? b.floorY : w.heightAt(tx, ty);
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshBasicMaterial({ map: this.tvTex }));
+      screen.position.set(tx + 0.5, fy + 0.7, ty + 0.338);
+      screen.rotation.y = Math.PI;
+      this.static.add(screen);
+      const light = new THREE.PointLight(0xa8c0e0, 1.2, 6, 1.5);
+      light.position.set(tx + 0.5, fy + 0.8, ty - 0.2);
+      this.static.add(light);
+      this.tvLights.push(light);
+    }
+  }
+
+  drawBodies() {
+    if (this.bodyGroup) this.scene.remove(this.bodyGroup);
+    this.bodyGroup = new THREE.Group();
+    for (const b of this.bodies) {
+      const m = new Mesher();
+      const cloth = color('#4a4a44'), skin = color('#b08a70');
+      m.box('grit', -0.2, 0, -0.55, 0.2, 0.2, 0.15, cloth);       // torso
+      m.box('grit', -0.11, 0, 0.15, 0.11, 0.18, 0.37, skin);      // head
+      m.box('grit', -0.19, 0, -1.4, -0.03, 0.16, -0.55, color('#3a4252'));
+      m.box('grit', 0.03, 0, -1.4, 0.19, 0.14, -0.55, color('#3a4252'));
+      m.box('grit', -0.42, 0, -0.5, -0.22, 0.14, 0.15, cloth);
+      m.box('grit', 0.22, 0, -0.2, 0.42, 0.14, 0.45, cloth);
+      const g = m.build();
+      g.position.set(b.x, this.groundAt(b.x, b.y) + 0.01, b.y);
+      g.rotation.y = -b.angle;
+      const blood = new THREE.Mesh(new THREE.CircleGeometry(0.7, 10), new THREE.MeshLambertMaterial({ color: 0x3a0a06, transparent: true, opacity: 0.6, depthWrite: false }));
+      blood.rotation.x = -Math.PI / 2; blood.position.set(b.x, this.groundAt(b.x, b.y) + 0.015, b.y);
+      this.bodyGroup.add(g, blood);
+    }
+    this.scene.add(this.bodyGroup);
+  }
+
+  // ---- World queries ------------------------------------------------------------
+  groundAt(x, z) {
+    const w = this.world;
+    const tx = Math.floor(x), ty = Math.floor(z);
+    if (w.inBounds(tx, ty)) {
+      const k = w.idx(tx, ty);
+      const bid = w.building[k] - 1;
+      if (bid >= 0) return w.buildings[bid].floorY;
+      if (w.struct[k] === S.DOORWAY) { const d = w.doors.get(k); if (d) return w.buildings[d.building].floorY; }
+    }
+    return w.heightAt(x, z);
+  }
+
+  randomSpawn() {
+    const pts = this.world.spawnPoints;
+    const [x, y] = pts[Math.floor(Math.random() * pts.length)];
+    return { x, y, angle: Math.random() * Math.PI * 2 };
+  }
+
+  // ---- Chunk streaming -----------------------------------------------------------
+  streamChunks(force) {
+    const p = this.player;
+    const view = this.quality.view, grassR = this.quality.grass;
+    const pcx = Math.floor(p.x / TCHUNK), pcy = Math.floor(p.y / TCHUNK);
+    const maxC = Math.ceil(this.world.width / TCHUNK);
+    const span = Math.ceil(view / TCHUNK) + 1;
+    let best = null, bestD = Infinity;
+    for (let cy = pcy - span; cy <= pcy + span; cy++) for (let cx = pcx - span; cx <= pcx + span; cx++) {
+      if (cx < 0 || cy < 0 || cx >= maxC || cy >= maxC) continue;
+      const d = Math.hypot((cx + 0.5) * TCHUNK - p.x, (cy + 0.5) * TCHUNK - p.y);
+      if (d > view + TCHUNK * 0.75) continue;
+      const key = `${cx},${cy}`;
+      const ch = this.chunks.get(key);
+      const wantGrass = d < grassR + TCHUNK * 0.7;
+      if (ch && ch.grass === wantGrass) continue;
+      if (d < bestD) { bestD = d; best = { cx, cy, key, wantGrass, ch }; }
+    }
+    // unload far chunks
+    for (const [key, ch] of this.chunks) {
+      const [cx, cy] = key.split(',').map(Number);
+      const d = Math.hypot((cx + 0.5) * TCHUNK - p.x, (cy + 0.5) * TCHUNK - p.y);
+      if (d > view + TCHUNK * 1.6) this.unloadChunk(key, ch);
+    }
+    if (!best) return false;
+    const { cx, cy, key, wantGrass, ch } = best;
+    if (ch) {
+      // only the vegetation needs rebuilding (grass on/off)
+      this.scene.remove(ch.veg); ch.veg.userData.dispose();
+      ch.veg = this.veg.buildChunk(cx, cy, wantGrass); ch.grass = wantGrass;
+      this.scene.add(ch.veg);
+      return true;
+    }
+    const terrain = this.terrain.buildChunk(cx, cy);
+    const veg = this.veg.buildChunk(cx, cy, wantGrass);
+    const props = chunkProps(this.world, cx, cy);
+    this.scene.add(terrain, veg, props);
+    this.chunks.set(key, { terrain, veg, props, grass: wantGrass });
+    return true;
+  }
+
+  unloadChunk(key, ch) {
+    this.scene.remove(ch.terrain, ch.veg, ch.props);
+    ch.terrain.userData.dispose();
+    ch.veg.userData.dispose();
+    ch.props.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this.chunks.delete(key);
+  }
+
+  // ---- Items lying around ---------------------------------------------------------
+  itemMaterial(def) {
+    if (!this._itemMats) this._itemMats = new Map();
+    if (!this._itemMats.has(def.id)) {
+      const t = canvasTex(iconCanvas(def), { repeat: false });
+      this._itemMats.set(def.id, new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, emissive: 0x2a2a24 }));
+    }
+    return this._itemMats.get(def.id);
+  }
+
+  itemY(e) {
+    const w = this.world;
+    if (e.on && FURN_TOP[e.on] !== undefined && e.b >= 0) {
+      // tall furniture: put the item on the floor in front of it instead
+      if (FURN_TOP[e.on] > 1.3) {
+        const tx = Math.floor(e.x), ty = Math.floor(e.y);
+        for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+          if (w.buildingAt(tx + dx, ty + dy) === e.b && !w.getFurn(tx + dx, ty + dy) && !w.struct[w.idx(tx + dx, ty + dy)]) { e.x = tx + dx + 0.5 + (Math.random() - 0.5) * 0.4; e.y = ty + dy + 0.5 + (Math.random() - 0.5) * 0.4; break; }
+        }
+        e.on = null;
+      } else return w.buildings[e.b].floorY + FURN_TOP[e.on] + 0.012;
+    }
+    return this.groundAt(e.x, e.y) + 0.02;
+  }
+
+  syncItems() {
+    const p = this.player;
+    const seen = new Set();
+    for (const e of this.world.items) {
+      if (Math.abs(e.x - p.x) > 45 || Math.abs(e.y - p.y) > 45) continue;
+      const uid = e.item.uid;
+      seen.add(uid);
+      let mesh = this.itemMeshes.get(uid);
+      if (!mesh) {
+        const def = e.item.def;
+        const y = this.itemY(e);
+        const geo = new THREE.PlaneGeometry(def.size[0] * 0.15, def.size[1] * 0.15);
+        mesh = new THREE.Mesh(geo, this.itemMaterial(def));
+        mesh.rotation.order = 'YXZ';
+        mesh.rotation.y = hash2(uid, 3, 1) * 6.28;
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(e.x, y, e.y);
+        mesh.castShadow = true;
+        mesh.userData.entry = e;
+        this.scene.add(mesh);
+        this.itemMeshes.set(uid, mesh);
+      }
+      mesh.userData.entry = e;
+    }
+    for (const [uid, mesh] of this.itemMeshes) if (!seen.has(uid)) { this.scene.remove(mesh); mesh.geometry.dispose(); this.itemMeshes.delete(uid); }
+  }
+
+  onEquipmentChanged() { this.syncItems(); }
+
+  // ---- Interaction ---------------------------------------------------------------
+  findTarget() {
+    const p = this.player;
+    const cam = this.camera;
+    this.raycaster.setFromCamera({ x: 0, y: 0 }, cam);
+    const objs = [];
+    for (const mesh of this.itemMeshes.values()) if (Math.abs(mesh.position.x - p.x) < 4 && Math.abs(mesh.position.z - p.y) < 4) objs.push(mesh);
+    for (const d of this.doorMeshes) if (Math.abs(d.position.x - p.x) < 4 && Math.abs(d.position.z - p.y) < 4) objs.push(d);
+    for (const b of this.buildings) {
+      const bb = b.userData.building;
+      if (p.x > bb.x - 4 && p.x < bb.x + bb.w + 4 && p.y > bb.y - 4 && p.y < bb.y + bb.h + 4) objs.push(b);
+    }
+    const hits = this.raycaster.intersectObjects(objs, true);
+    for (const h of hits) {
+      let o = h.object;
+      while (o && !o.userData.entry && !o.userData.door) o = o.parent;
+      if (o && o.userData.entry && h.distance < 2.6) return { kind: 'item', entry: o.userData.entry };
+      if (o && o.userData.door && h.distance < 2.4) return { kind: 'door', door: o.userData.door };
+      if (h.object.material === MAT.glass) continue;
+      break; // a wall or furniture is in the way
+    }
+    // things you don't need to aim at precisely
+    if (p.standing) return { kind: 'climbdown' };
+    for (const s of this.world.stands) if (Math.hypot(s.ladder.x - p.x, s.ladder.z - p.y) < 1.3) return { kind: 'climb', stand: s };
+    if (this.inv.nearWater()) return { kind: 'water' };
+    const n = this.inv.vicinity().length;
+    if (n) return { kind: 'search', n };
+    return null;
+  }
+
+  targetLabel(t) {
+    if (!t) return null;
+    switch (t.kind) {
+      case 'item': return `Take ${t.entry.item.name}`;
+      case 'door': return t.door.open ? 'Close door' : 'Open door';
+      case 'climb': return 'Climb up';
+      case 'climbdown': return 'Climb down';
+      case 'water': return 'Drink water';
+      case 'search': return `Search (${t.n})`;
+    }
+    return null;
+  }
+
+  interact() {
+    if (this.isDead) return;
+    const t = this.target || this.findTarget();
+    if (!t) return;
+    const p = this.player;
+    if (t.kind === 'item') { if (this.inv.take(t.entry.item)) { this.controls.toast(`Picked up ${t.entry.item.name}`); this.syncItems(); } }
+    else if (t.kind === 'door') this.toggleDoor(t.door);
+    else if (t.kind === 'climb') {
+      const s = t.stand;
+      p.standing = s; p.x = s.x - Math.cos(s.angle) * 0.2; p.y = s.z - Math.sin(s.angle) * 0.2;
+      p.feetY = s.groundY + s.height; p.vy = 0;
+      p.angle = s.angle; p.pitch = -0.05;
+      this.controls.toast('You climb up the hunting stand');
+    } else if (t.kind === 'climbdown') {
+      const s = p.standing;
+      p.standing = null; p.x = s.ladder.x + Math.cos(s.angle) * 0.3; p.y = s.ladder.z + Math.sin(s.angle) * 0.3;
+      p.feetY = this.groundAt(p.x, p.y); p.vy = 0;
+    } else if (t.kind === 'water') { this.inv.drinkFromSource(); this.controls.toast('You drink some water'); }
+    else if (t.kind === 'search') this.openInventory();
+    this.target = null;
+    this.timers.target = 1;
+  }
+
+  toggleDoor(d) {
+    const p = this.player;
+    if (d.open) {
+      const savedOpen = d.open;
+      d.open = false;
+      if (circleHitsRects(this.world, p, R)) { d.open = savedOpen; this.controls.toast('Step out of the doorway first'); return; }
+      d.targetRot = d.closedRot;
+    } else {
+      d.open = true;
+      // swing away from the player
+      const side = d.horizontal ? (p.y < d.ty + 0.5 ? 1 : -1) : (p.x < d.tx + 0.5 ? -1 : 1);
+      d.targetRot = d.closedRot - side * Math.PI / 2;
+    }
+  }
+
+  openInventory() {
+    if (this.isDead) return;
+    this.controls.paused = true;
+    this.controls.move.x = this.controls.move.y = 0;
+    this.invUI.show();
+  }
+
+  // ---- Settings ------------------------------------------------------------------
+  applySettings(s) {
+    if (!this.renderer) return;
+    const q = QUALITY[s.quality] || QUALITY.med;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
+    if (q.shadows > 0 !== this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.enabled = q.shadows > 0;
+      this.sun.castShadow = q.shadows > 0;
+      this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+    }
+    if (q.shadows && this.sun.shadow.mapSize.x !== q.shadows) {
+      this.sun.shadow.mapSize.set(q.shadows, q.shadows);
+      if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    }
+    this.quality = q;
+    this.scene.fog.near = q.view * 0.25; this.scene.fog.far = q.view;
+    this.camera.far = q.view + 20;
+    this.camera.fov = +s.fov || 75;
+    this.camera.updateProjectionMatrix();
+    this.resize();
+  }
+
+  resize() {
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+
+  // ---- Main loop -------------------------------------------------------------------
+  frame(now) {
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
+    shared.time.value += dt;
+    const c = this.controls, p = this.player, w = this.world;
+
+    // Look
+    if (!c.paused) {
+      const sens = c.sensitivity;
+      p.angle += c.look.dx * sens;
+      p.pitch -= c.look.dy * sens * (c.settings.invert === 'on' ? -1 : 1);
+      p.pitch = Math.max(-1.5, Math.min(1.5, p.pitch));
+    }
+    c.look.dx = c.look.dy = 0;
+
+    // Move
+    let mx = 0, mz = 0, running = false;
+    const crouching = c.crouch;
+    if (!c.paused && !this.isDead) {
+      const jx = c.move.x, jy = c.move.y;
+      const m = Math.hypot(jx, jy);
+      if (m > 0.01) {
+        running = m > 0.9 && !crouching;
+        const speed = crouching ? CROUCH * Math.min(1, m + 0.2) : running ? RUN : WALK * Math.min(1, 0.35 + m);
+        const fx = Math.cos(p.angle), fz = Math.sin(p.angle);
+        const rx = -Math.sin(p.angle), rz = Math.cos(p.angle);
+        const fwd = -jy / m, side = jx / m;
+        mx = (fx * fwd + rx * side) * speed;
+        mz = (fz * fwd + rz * side) * speed;
+      }
+    }
+    const moving = Math.hypot(mx, mz) > 0.05;
+    if (p.standing) {
+      // stay on the platform
+      const s = p.standing;
+      p.x += mx * dt * 0.5; p.y += mz * dt * 0.5;
+      const lx = p.x - s.x, lz = p.y - s.z;
+      const ca = Math.cos(-s.angle), sa = Math.sin(-s.angle);
+      let u = lx * ca - lz * sa, v = lx * sa + lz * ca;
+      u = Math.max(-0.7, Math.min(0.7, u)); v = Math.max(-0.7, Math.min(0.7, v));
+      p.x = s.x + u * Math.cos(s.angle) - v * Math.sin(s.angle);
+      p.y = s.z + u * Math.sin(s.angle) + v * Math.cos(s.angle);
+      p.feetY = s.groundY + s.height;
+    } else {
+      if (moving) moveCircle(w, p, mx * dt, mz * dt, R);
+      // vertical: gravity, steps, jumping
+      const gy = this.groundAt(p.x, p.y);
+      if (c.jumpPressed && p.feetY <= gy + 0.05 && !crouching) p.vy = 4.3;
+      p.vy -= 13 * dt;
+      p.feetY += p.vy * dt;
+      if (p.feetY <= gy) { p.feetY = gy; p.vy = 0; }
+      else if (p.vy <= 0 && p.feetY - gy < 0.35) { p.feetY = Math.max(gy, p.feetY - 3 * dt); if (p.feetY - gy < 0.02) p.feetY = gy; }
+    }
+    c.jumpPressed = false;
+
+    // Camera
+    p.crouch += ((crouching ? 1 : 0) - p.crouch) * Math.min(1, dt * 8);
+    if (moving && !p.standing) p.bob += dt * (running ? 11 : 7.5); else p.bob += (Math.round(p.bob / Math.PI) * Math.PI - p.bob) * Math.min(1, dt * 6);
+    const bobAmt = running ? 0.055 : 0.03;
+    const eye = EYE + (EYE_CROUCH - EYE) * p.crouch + Math.abs(Math.sin(p.bob)) * bobAmt;
+    const cam = this.camera;
+    cam.position.set(p.x, p.feetY + eye, p.y);
+    cam.rotation.y = -p.angle - Math.PI / 2;
+    cam.rotation.x = p.pitch;
+    cam.rotation.z = Math.sin(p.bob * 0.5) * (running ? 0.006 : 0.003);
+    this.skyMesh.position.copy(cam.position);
+
+    // Sun shadow box follows the player (snapped to texels to avoid shimmer)
+    const snap = 68 / (this.sun.shadow.mapSize.x || 1024);
+    const sx = Math.round(p.x / snap) * snap, sz = Math.round(p.y / snap) * snap;
+    this.sun.target.position.set(sx, p.feetY, sz);
+    this.sun.position.set(sx + this.sunDir.x * 80, p.feetY + this.sunDir.y * 80, sz + this.sunDir.z * 80);
+
+    // Doors swing smoothly
+    for (const d of w.doors.values()) {
+      if (d.targetRot === undefined) continue;
+      const diff = d.targetRot - d.mesh.rotation.y;
+      d.mesh.rotation.y += diff * Math.min(1, dt * 10);
+      if (Math.abs(diff) < 0.001) { d.mesh.rotation.y = d.targetRot; d.targetRot = undefined; }
+    }
+
+    // TV static
+    this.timers.tv = (this.timers.tv || 0) + dt;
+    if (this.tvLights.length && this.timers.tv > 0.08) {
+      this.timers.tv = 0;
+      const { ctx } = this.tvCanvas;
+      for (let y = 0; y < 12; y++) for (let x = 0; x < 16; x++) { const v = 80 + Math.floor(Math.random() * 170); ctx.fillStyle = `rgb(${v},${v},${v + 15})`; ctx.fillRect(x, y, 1, 1); }
+      this.tvTex.needsUpdate = true;
+      for (const l of this.tvLights) l.intensity = 0.8 + Math.random() * 0.9;
+    }
+
+    // World streaming
+    this.streamChunks(false);
+
+    // Interaction target
+    this.timers.target += dt;
+    if (this.timers.target > 0.12) {
+      this.timers.target = 0;
+      this.target = this.isDead || c.paused ? null : this.findTarget();
+      const label = this.targetLabel(this.target);
+      c.setInteract(label);
+      document.getElementById('target-label').textContent = this.target && (this.target.kind === 'item' || this.target.kind === 'door') ? label : '';
+      document.getElementById('crosshair').classList.toggle('active', !!this.target && (this.target.kind === 'item' || this.target.kind === 'door'));
+    }
+
+    // Survival
+    const inside = w.buildingAt(Math.floor(p.x), Math.floor(p.y));
+    // let your eyes adjust indoors
+    const wantHemi = inside >= 0 ? 3.6 : 1.9;
+    this.hemi.intensity += (wantHemi - this.hemi.intensity) * Math.min(1, dt * 2);
+    if (!c.simPaused && !this.isDead) {
+      const events = this.survival.update(dt, { moving, running, indoors: inside >= 0, insulation: this.inv.eq.insulation() });
+      this.timers.status += dt;
+      if (events.length || this.timers.status > 1) { this.timers.status = 0; this.status.handle(events, this.survival); }
+      this.wearClothes(dt, moving, running);
+      if (this.survival.dead) this.die();
+    }
+
+    this.timers.items += dt;
+    if (this.timers.items > 0.3) { this.timers.items = 0; this.syncItems(); }
+    this.timers.loot += dt;
+    if (this.timers.loot > 20) { this.timers.loot = 0; respawnLoot(w, p); }
+    this.timers.save += dt;
+    if (this.timers.save > 5 && !this.isDead) { this.timers.save = 0; writeSave(this); }
+    this.timers.fps += dt;
+    this.frames = (this.frames || 0) + 1;
+    if (this.timers.fps > 0.5) { c.setFps(Math.round(this.frames / this.timers.fps)); this.timers.fps = 0; this.frames = 0; }
+
+    this.renderer.render(this.scene, cam);
+  }
+
+  wearClothes(dt, moving, running) {
+    const slots = this.inv.eq.slots;
+    let changed = false;
+    for (const [slot, it] of Object.entries(slots)) {
+      if (!it || slot === 'hands' || !it.def.slot) continue;
+      let rate = 100 / (8 * 3600);
+      if (slot === 'feet') rate *= running ? 4 : moving ? 2 : 0.5;
+      const before = it.cond;
+      it.cond = Math.max(0, it.cond - rate * dt);
+      if (Math.floor(before / 10) !== Math.floor(it.cond / 10)) changed = true;
+      if (before > 0 && it.cond <= 0) this.controls.toast(`Your ${it.name.toLowerCase()} fell apart`);
+    }
+    if (changed && this.invUI.open) this.invUI.render();
+  }
+
+  // ---- Death and respawning ---------------------------------------------------------
+  die() {
+    if (this.isDead) return;
+    this.isDead = true;
+    const sv = this.survival, p = this.player;
+    this.inv.dropEverything();
+    this.bodies.push({ x: p.x, y: p.y, angle: p.angle });
+    if (this.bodies.length > 5) this.bodies.shift();
+    this.drawBodies();
+    this.syncItems();
+    this.invUI.hide();
+    const causes = { starvation: 'You starved to death', dehydration: 'You died of thirst', hypothermia: 'You froze to death' };
+    document.getElementById('death-cause').textContent = causes[sv.lastHit] || 'You died';
+    const h = Math.floor(sv.alive / 3600), m = Math.floor((sv.alive % 3600) / 60);
+    document.getElementById('death-time').textContent = `Survived ${h ? `${h}h ` : ''}${m}m`;
+    document.getElementById('death').classList.remove('hidden');
+    this.controls.paused = true;
+    writeSave(this);
+  }
+
+  newLife(abandon) {
+    const p = this.player;
+    if (abandon && !this.isDead) {
+      this.inv.dropEverything();
+      this.bodies.push({ x: p.x, y: p.y, angle: p.angle });
+      this.drawBodies();
+    }
+    this.isDead = false;
+    this.lives += 1;
+    document.getElementById('death').classList.add('hidden');
+    const sp = this.randomSpawn();
+    Object.assign(p, { x: sp.x, y: sp.y, angle: sp.angle, pitch: 0, standing: null, vy: 0 });
+    p.feetY = this.groundAt(p.x, p.y);
+    this.survival = new Survival(null);
+    this.inv.eq = new Equipment();
+    this.inv.wearStarter(starterKit());
+    this.syncItems();
+    this.controls.paused = false;
+    writeSave(this);
+    this.controls.toast('You wake up somewhere unfamiliar...', 3500);
+  }
+}

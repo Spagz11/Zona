@@ -12,7 +12,7 @@ import { dressWorld } from './dressing.js';
 export const TOWN_W = 128;
 export const TOWN_H = 96;
 
-export function buildTestTown() {
+export function buildTestTown({ nature = true } = {}) {
   const w = new World(TOWN_W, TOWN_H);
   const seed = WORLD_SEED;
   const cx = 64, cy = 48, rx = 54, ry = 36;
@@ -135,11 +135,11 @@ export function buildTestTown() {
   car(66, 25, true, CAR_VARIANTS - 1, 12);
 
   // --- Trees -------------------------------------------------------------
-  placeTrees(w, seed, townness);
+  if (nature) placeTrees(w, seed, townness);
 
   // Decorative bushes (no collision)
   const rand = mulberry32(seed + 77);
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < (nature ? 1400 : 0); i++) {
     const x = Math.floor(rand() * w.width), y = Math.floor(rand() * w.height);
     const k = w.idx(x, y);
     const g = w.ground[k];

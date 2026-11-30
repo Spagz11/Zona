@@ -6,23 +6,18 @@ A top-down open-world survival game set in a fictional post-Soviet region, built
 
 ## Status
 
-**Stage 2 – Survival & inventory** (current)
-- Health, hunger, thirst and body temperature; subtle on-screen notifications when they change
-- DayZ-style inventory: clothing slots, each with its own storage grid; backpacks; drag and drop
-- Loot spawns by building type (homes, shop, farm, police post), respawns while you're away
-- Item condition (Pristine → Ruined), clothes wear out, repair kits per material
-- Permadeath: your body and gear stay where you fell; wake up somewhere new
-- A lived-in, abandoned world: litter, ivy, broken/boarded windows, ransacked rooms, TVs left on
+**First-person conversion** (current)
+- Three.js first-person engine with phone touch controls: move stick (left), drag to look (right), interact, jump, crouch
+- 384 m test region: rolling hills, mixed spruce / pine / birch / oak forest (~12,000 trees), clearings, rocks, fallen logs, stumps, ferns, grass that sways in the wind
+- Hunting stands you can climb, lone hunter's shacks on forest tracks, and the village in the middle
+- 3D buildings generated from the floor plans: walls with window and door openings, opening doors, furniture, roofs; broken and boarded windows, ransacked rooms, TVs flickering with static
+- Look at loot to pick it up; full DayZ-style inventory, survival stats, item condition and permadeath carried over from Stage 2
+- Graphics settings (Low / Medium / High), field of view, look sensitivity
 
-**Stage 1 – Foundation**
-- Test village with enterable buildings; roofs fade when you step inside
-- Doors you can open and close
-- Walk and run, with a camera that follows you
-- Two control schemes (Settings): virtual joystick, or tap to move with pathfinding
-- All art is generated in code
+The original top-down 2D version is still playable in [`legacy-2d/`](legacy-2d/).
 
-Planned: survival stats and DayZ-style inventory (Stage 2), combat and infected (Stage 3), the full map with day/night and weather (Stage 4), roaming survivors, bandits and soldiers (Stage 5).
+Next: combat (melee, firearms with attachments and magnified scopes), the infected, and the full map.
 
 ## Tech
 
-Plain HTML + JavaScript modules with [Phaser 3](https://phaser.io) (vendored in `lib/`). No build step: GitHub Pages serves the repository as-is.
+Plain HTML + JavaScript modules with [Three.js](https://threejs.org) r160 (vendored in `lib/`). No build step: GitHub Pages serves the repository as-is. All art is generated in code.

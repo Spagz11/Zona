@@ -127,3 +127,17 @@ for (const [name, t] of Object.entries(TEMPLATES)) {
   });
   t.w = w; t.h = t.rows.length;
 }
+
+// Small hunter's shack found alone in the woods
+TEMPLATES.shack = {
+  wall: 0, floor: 5, floor2: 7,
+  roofs: ['metal_rust', 'shingle'],
+  rows: [
+    'WWGWW',
+    'WB.KW',
+    'Wb.xW',
+    'WT.oW',
+    'WWDWW',
+  ],
+};
+TEMPLATES.shack.w = 5; TEMPLATES.shack.h = 5;

@@ -1,0 +1,375 @@
+// Turns the 2D building floor plans into 3D houses: foundations, floors,
+// walls with window and door openings, ceilings, roofs, furniture and doors.
+
+import * as THREE from '../../lib/three.module.min.js';
+import { Mesher, color } from './mesher.js';
+import { MAT, floorMaterial } from './materials.js';
+import { S, WS, FURNITURE } from '../world/tiles.js';
+import { mulberry32, hash2 } from '../rng.js';
+
+export const WALL_H = 2.8;
+const T = 0.22;                 // wall thickness
+const A = 0.5 - T / 2, B = 0.5 + T / 2;
+const DOOR_H = 2.1;
+
+const WALL_MAT = { [WS.WOOD]: 'wood', [WS.BRICK]: 'brick', [WS.PLASTER]: 'plaster', [WS.PANEL]: 'panel' };
+const WALL_COL = { [WS.WOOD]: '#a07a52', [WS.BRICK]: '#a35a44', [WS.PLASTER]: '#c4bba0', [WS.PANEL]: '#a4a49a' };
+const ROOF = {
+  metal_rust: { mat: 'metal', col: '#8a4e36' }, metal_green: { mat: 'metal', col: '#56664c' },
+  slate: { mat: 'shingle', col: '#5c6068' }, shingle: { mat: 'shingle', col: '#6a5242' }, flat: { mat: 'tar', col: '#5a5a54' },
+};
+
+// Height of the top surface of each kind of furniture (for placing loot)
+export const FURN_TOP = { B: 0.55, b: 0.55, T: 0.76, h: 0.46, K: 0.9, R: 1.75, C: 0.92, k: 0.92, A: 1.95, n: 1.85, F: 0.45, v: 0.78, t: 0.42, u: 0.56, S: 1.42, x: 0.62, o: 0.92, H: 0.92, L: 1.8, w: 0.9, r: 0.02, y: 0.62 };
+
+export function buildingFloorY(w, b) {
+  let maxH = -Infinity;
+  for (const [x, z] of [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h], [b.x + b.w / 2, b.y + b.h / 2]]) maxH = Math.max(maxH, w.heightAt(x, z));
+  return maxH + 0.18;
+}
+
+export function buildBuilding(w, b, groundTiles) {
+  const m = new Mesher();
+  const rand = mulberry32(b.seed);
+  const fy = b.floorY = buildingFloorY(w, b);
+  b.wallStyle = w.wallStyle[w.idx(b.x, b.y)];
+  const top = fy + WALL_H;
+  let minH = Infinity;
+  for (let z = b.y; z <= b.y + b.h; z++) for (let x = b.x; x <= b.x + b.w; x++) minH = Math.min(minH, w.heightAt(x, z));
+
+  // Foundation plinth
+  m.box('panel', b.x + 0.02, minH - 0.5, b.y + 0.02, b.x + b.w - 0.02, fy, b.y + b.h - 0.02, color('#6a6862'));
+
+  const floors = new Map();
+  for (let ty = b.y; ty < b.y + b.h; ty++) for (let tx = b.x; tx < b.x + b.w; tx++) {
+    const k = w.idx(tx, ty);
+    const s = w.struct[k];
+    const inside = w.building[k] === b.id + 1;
+    // Floors (also under walls so there are no gaps)
+    if (inside || s) {
+      const g = w.ground[k];
+      if (!floors.has(g)) floors.set(g, []);
+      floors.get(g).push([tx, ty]);
+    }
+    if (s === S.WALL || s === S.WINDOW) wallTile(m, w, tx, ty, fy, s === S.WINDOW ? w.winState[k] || 1 : 0, rand);
+    else if (s === S.DOORWAY) doorFrame(m, w, tx, ty, fy);
+    const ch = w.getFurn(tx, ty);
+    if (ch) furniture(m, w, tx, ty, fy, ch, w.furnJoins(tx, ty), w.furnState[k], rand);
+  }
+
+  // Ceiling
+  m.quad('grit', [b.x, top, b.y], [b.x + b.w, top, b.y], [b.x + b.w, top, b.y + b.h], [b.x, top, b.y + b.h], [0, -1, 0], [[0, 0], [b.w, 0], [b.w, b.h], [0, b.h]], color('#77726a'));
+
+  // Roof
+  roof(m, b, top, rand);
+
+  const group = m.build();
+  // Floors use the pixel-art floor textures
+  const fm = new Mesher();
+  for (const [g, tiles] of floors) {
+    const mat = floorMaterial(groundTiles, g);
+    for (const [tx, ty] of tiles) {
+      fm.quad(mat, [tx, fy, ty + 1], [tx + 1, fy, ty + 1], [tx + 1, fy, ty], [tx, fy, ty], [0, 1, 0], [[tx, -ty - 1], [tx + 1, -ty - 1], [tx + 1, -ty], [tx, -ty]], [1, 1, 1]);
+    }
+  }
+  for (const { mat, geo } of fm.geometries()) {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
+function wallConnOf(w, tx, ty) { return w.wallConn(tx, ty); }
+
+// Wall beam: centre post plus arms toward connected neighbours
+function beamBoxes(conn) {
+  const out = [[A, A, B, B]];
+  if (conn & 1) out.push([A, 0, B, A]);
+  if (conn & 4) out.push([A, B, B, 1]);
+  if (conn & 8) out.push([0, A, A, B]);
+  if (conn & 2) out.push([B, A, 1, B]);
+  return out;
+}
+
+function wallTile(m, w, tx, ty, fy, win, rand) {
+  const k = w.idx(tx, ty);
+  const style = w.wallStyle[k];
+  const mat = WALL_MAT[style], col = color(WALL_COL[style]);
+  const conn = wallConnOf(w, tx, ty);
+  const top = fy + WALL_H;
+  if (!win) {
+    for (const [x0, z0, x1, z1] of beamBoxes(conn)) m.box(mat, tx + x0, fy, ty + z0, tx + x1, top, ty + z1, col);
+    return;
+  }
+  // Window: sill below, header above, opening in between
+  const horiz = (conn & 10) || !(conn & 5);
+  const sill = fy + 0.9, head = fy + 2.0;
+  for (const [x0, z0, x1, z1] of beamBoxes(conn)) {
+    m.box(mat, tx + x0, fy, ty + z0, tx + x1, sill, ty + z1, col);
+    m.box(mat, tx + x0, head, ty + z0, tx + x1, top, ty + z1, col);
+  }
+  const frame = color('#d8d0c0');
+  if (horiz) {
+    m.box('grit', tx + 0.02, sill, ty + A - 0.02, tx + 0.98, sill + 0.05, ty + B + 0.02, frame);
+    m.box('grit', tx + 0.47, sill, ty + 0.47, tx + 0.53, head, ty + 0.53, frame);
+  } else {
+    m.box('grit', tx + A - 0.02, sill, ty + 0.02, tx + B + 0.02, sill + 0.05, ty + 0.98, frame);
+    m.box('grit', tx + 0.47, sill, ty + 0.47, tx + 0.53, head, ty + 0.53, frame);
+  }
+  const g = [1, 1, 1];
+  if (win === 1) {
+    if (horiz) m.quad('glass', [tx, sill, ty + 0.5], [tx + 1, sill, ty + 0.5], [tx + 1, head, ty + 0.5], [tx, head, ty + 0.5], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], g);
+    else m.quad('glass', [tx + 0.5, sill, ty + 1], [tx + 0.5, sill, ty], [tx + 0.5, head, ty], [tx + 0.5, head, ty + 1], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], g);
+  } else if (win === 2) {
+    // a few jagged shards left in the frame
+    for (let i = 0; i < 3; i++) {
+      const a = rand() * 0.8, h = 0.15 + rand() * 0.35;
+      if (horiz) m.tri('glass', [tx + a, sill + 0.05, ty + 0.5], [tx + a + 0.22, sill + 0.05, ty + 0.5], [tx + a + 0.1, sill + h, ty + 0.5], g);
+      else m.tri('glass', [tx + 0.5, sill + 0.05, ty + a], [tx + 0.5, sill + 0.05, ty + a + 0.22], [tx + 0.5, sill + h, ty + a + 0.1], g);
+    }
+  } else if (win === 3) {
+    const plank = color('#7a5c3a');
+    for (const yy of [sill + 0.15, sill + 0.5, sill + 0.85]) {
+      for (const side of [-1, 1]) {
+        const off = side * (T / 2 + 0.03);
+        if (horiz) m.box('wood', tx - 0.05, yy, ty + 0.5 + off - 0.02, tx + 1.05, yy + 0.2, ty + 0.5 + off + 0.02, plank);
+        else m.box('wood', tx + 0.5 + off - 0.02, yy, ty - 0.05, tx + 0.5 + off + 0.02, yy + 0.2, ty + 1.05, plank);
+      }
+    }
+  }
+}
+
+function doorFrame(m, w, tx, ty, fy) {
+  const k = w.idx(tx, ty);
+  const style = w.wallStyle[k];
+  const mat = WALL_MAT[style], col = color(WALL_COL[style]);
+  const d = w.doors.get(k);
+  const top = fy + WALL_H;
+  if (d && d.horizontal) m.box(mat, tx, fy + DOOR_H, ty + A, tx + 1, top, ty + B, col);
+  else m.box(mat, tx + A, fy + DOOR_H, ty, tx + B, top, ty + 1, col);
+  // threshold
+  if (d && d.horizontal) m.box('grit', tx, fy, ty + A, tx + 1, fy + 0.03, ty + B, color('#4a3a2a'));
+  else m.box('grit', tx + A, fy, ty, tx + B, fy + 0.03, ty + 1, color('#4a3a2a'));
+}
+
+// Door leaf mesh with its pivot at the hinge
+export function buildDoor(w, d, fy) {
+  const m = new Mesher();
+  const col = color(['#6a4b30', '#5a4a3a', '#4a5a4a', '#6a5a48'][d.tx % 4]);
+  m.box('wood', 0, 0, -0.025, 0.96, DOOR_H - 0.02, 0.025, col, { uvs: 1 });
+  m.box('grit', 0.8, 0.95, -0.06, 0.86, 1.0, 0.06, color('#c2b28a'));
+  const leaf = m.build();
+  const pivot = new THREE.Group();
+  pivot.add(leaf);
+  if (d.horizontal) { pivot.position.set(d.tx + 0.02, fy, d.ty + 0.5); d.closedRot = 0; }
+  else { pivot.position.set(d.tx + 0.5, fy, d.ty + 0.02); d.closedRot = -Math.PI / 2; }
+  pivot.rotation.y = d.closedRot;
+  leaf.traverse((o) => { o.userData.door = d; });
+  return pivot;
+}
+
+function roof(m, b, top, rand) {
+  const style = ROOF[b.roofStyle] || ROOF.metal_rust;
+  const col = color(style.col);
+  const o = 0.35; // overhang
+  const x0 = b.x - o, x1 = b.x + b.w + o, z0 = b.y - o, z1 = b.y + b.h + o;
+  if (b.roofStyle === 'flat') {
+    m.box('tar', b.x - 0.1, top, b.y - 0.1, b.x + b.w + 0.1, top + 0.25, b.y + b.h + 0.1, col);
+    m.box('panel', b.x - 0.1, top + 0.25, b.y - 0.1, b.x + b.w + 0.1, top + 0.55, b.y + 0.1, color('#8a8a82'));
+    m.box('panel', b.x - 0.1, top + 0.25, b.y + b.h - 0.1, b.x + b.w + 0.1, top + 0.55, b.y + b.h + 0.1, color('#8a8a82'));
+    m.box('panel', b.x - 0.1, top + 0.25, b.y, b.x + 0.1, top + 0.55, b.y + b.h, color('#8a8a82'));
+    m.box('panel', b.x + b.w - 0.1, top + 0.25, b.y, b.x + b.w + 0.1, top + 0.55, b.y + b.h, color('#8a8a82'));
+    for (let i = 0; i < 2; i++) { const vx = b.x + 1.5 + rand() * (b.w - 3), vz = b.y + 1.5 + rand() * (b.h - 3); m.box('grit', vx, top + 0.25, vz, vx + 0.6, top + 0.7, vz + 0.6, color('#6a6a64')); }
+    return;
+  }
+  const ridgeX = b.w >= b.h;
+  const span = ridgeX ? b.h : b.w;
+  const rise = Math.min(2.6, span * 0.38);
+  const ry = top + rise;
+  const wall = color(WALL_COL[b.wallStyle ?? 0] || '#8a6440');
+  const wm = WALL_MAT[b.wallStyle ?? 0] || 'wood';
+  if (ridgeX) {
+    const zm = b.y + b.h / 2;
+    // north and south slopes (top side and underside)
+    m.quad(style.mat, [x0, top - 0.1, z0], [x0, ry, zm], [x1, ry, zm], [x1, top - 0.1, z0], [0, 0.8, -0.6], uvRect(x1 - x0, Math.hypot(rise, zm - z0)), col.map((v) => v * 1.08));
+    m.quad(style.mat, [x1, top - 0.1, z1], [x1, ry, zm], [x0, ry, zm], [x0, top - 0.1, z1], [0, 0.8, 0.6], uvRect(x1 - x0, Math.hypot(rise, z1 - zm)), col.map((v) => v * 0.85));
+    m.quad('grit', [x1, top - 0.1, z0], [x1, ry - 0.05, zm], [x0, ry - 0.05, zm], [x0, top - 0.1, z0], [0, -1, 0], uvRect(1, 1), color('#4a443c'));
+    m.quad('grit', [x0, top - 0.1, z1], [x0, ry - 0.05, zm], [x1, ry - 0.05, zm], [x1, top - 0.1, z1], [0, -1, 0], uvRect(1, 1), color('#4a443c'));
+    // gable ends
+    for (const gx of [b.x, b.x + b.w]) {
+      m.tri(wm, [gx, top, b.y], [gx, top, b.y + b.h], [gx, ry - 0.05, zm], wall);
+      m.tri(wm, [gx, top, b.y + b.h], [gx, top, b.y], [gx, ry - 0.05, zm], wall);
+    }
+    // ridge cap
+    m.box(style.mat, x0, ry - 0.05, zm - 0.12, x1, ry + 0.06, zm + 0.12, col.map((v) => v * 0.7));
+    const cx = b.x + 1 + rand() * (b.w - 2.5);
+    m.box('brick', cx, top + rise * 0.4, zm - 1.4, cx + 0.6, ry + 0.9, zm - 0.8, color('#8a4a38'));
+  } else {
+    const xm = b.x + b.w / 2;
+    m.quad(style.mat, [x0, top - 0.1, z1], [xm, ry, z1], [xm, ry, z0], [x0, top - 0.1, z0], [-0.6, 0.8, 0], uvRect(z1 - z0, Math.hypot(rise, xm - x0)), col.map((v) => v * 1.08));
+    m.quad(style.mat, [x1, top - 0.1, z0], [xm, ry, z0], [xm, ry, z1], [x1, top - 0.1, z1], [0.6, 0.8, 0], uvRect(z1 - z0, Math.hypot(rise, x1 - xm)), col.map((v) => v * 0.85));
+    m.quad('grit', [x0, top - 0.1, z0], [xm, ry - 0.05, z0], [xm, ry - 0.05, z1], [x0, top - 0.1, z1], [0, -1, 0], uvRect(1, 1), color('#4a443c'));
+    m.quad('grit', [x1, top - 0.1, z1], [xm, ry - 0.05, z1], [xm, ry - 0.05, z0], [x1, top - 0.1, z0], [0, -1, 0], uvRect(1, 1), color('#4a443c'));
+    for (const gz of [b.y, b.y + b.h]) {
+      m.tri(wm, [b.x, top, gz], [b.x + b.w, top, gz], [xm, ry - 0.05, gz], wall);
+      m.tri(wm, [b.x + b.w, top, gz], [b.x, top, gz], [xm, ry - 0.05, gz], wall);
+    }
+    m.box(style.mat, xm - 0.12, ry - 0.05, z0, xm + 0.12, ry + 0.06, z1, col.map((v) => v * 0.7));
+  }
+}
+function uvRect(w, h) { return [[0, 0], [0, h], [w, h], [w, 0]]; }
+
+// ---- Furniture --------------------------------------------------------------
+function furniture(m, w, tx, ty, fy, ch, joins, state, rand) {
+  const x = tx, z = ty, y = fy;
+  const h = hash2(tx, ty, 77);
+  // inset on sides that don't join another tile of the same piece
+  const ins = (d) => [joins & 8 ? 0 : d, joins & 1 ? 0 : d, joins & 2 ? 1 : 1 - d, joins & 4 ? 1 : 1 - d];
+  const wood = color('#6a4a2e'), dark = color('#3a2717');
+  switch (ch) {
+    case 'B': case 'b': {
+      const [a, c, e, f] = ins(0.06);
+      const blanket = color(['#5b6b7a', '#7a5450', '#5e6e52', '#6f6a5a'][Math.floor(hash2(tx >> 1, ty >> 1, 3) * 4)]);
+      m.box('grit', x + a, y, z + c, x + e, y + 0.35, z + f, dark);
+      if (state === 1) { m.box('grit', x + a + 0.05, y + 0.35, z + c + 0.05, x + e - 0.05, y + 0.5, z + f - 0.05, color('#8a8474')); m.rbox('grit', x + 0.5, y + 0.56, z + 0.5, 0.7, 0.1, 0.5, h * 3, blanket); }
+      else m.box('grit', x + a + 0.03, y + 0.35, z + c + 0.03, x + e - 0.03, y + 0.55, z + f - 0.03, blanket);
+      if (ch === 'B') {
+        const px = joins & 2 ? 0.15 : joins & 8 ? 0.85 : 0.5, pz = joins & 4 ? 0.2 : joins & 1 ? 0.8 : 0.5;
+        m.rbox('grit', x + px, y + 0.6, z + pz, 0.5, 0.12, 0.35, joins & 10 ? Math.PI / 2 : 0, color('#d6d0bd'));
+      }
+      break;
+    }
+    case 'T': {
+      if (state === 1) { // flipped over
+        m.rbox('grit', x + 0.5, y + 0.05, z + 0.5, 1, 0.06, 1, 0, color('#4a3320'));
+        for (const [lx, lz] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) m.box('grit', x + lx - 0.04, y + 0.08, z + lz - 0.04, x + lx + 0.04, y + 0.75, z + lz + 0.04, wood);
+        break;
+      }
+      const [a, c, e, f] = ins(0.06);
+      m.box('wood', x + a, y + 0.72, z + c, x + e, y + 0.78, z + f, wood);
+      for (const [lx, lz, need] of [[a + 0.05, c + 0.05, 9], [e - 0.05, c + 0.05, 3], [a + 0.05, f - 0.05, 12], [e - 0.05, f - 0.05, 6]]) {
+        if (joins & need) continue;
+        m.box('grit', x + lx - 0.03, y, z + lz - 0.03, x + lx + 0.03, y + 0.72, z + lz + 0.03, dark);
+      }
+      if (h < 0.3) m.box('grit', x + 0.4, y + 0.78, z + 0.4, x + 0.6, y + 0.8, z + 0.6, color('#c8c4b4'));
+      break;
+    }
+    case 'h': {
+      if (state === 1) { m.rbox('grit', x + 0.5, y + 0.2, z + 0.5, 0.42, 0.42, 0.42, h * 6, wood); break; }
+      m.box('grit', x + 0.3, y + 0.42, z + 0.3, x + 0.7, y + 0.47, z + 0.7, wood);
+      for (const [lx, lz] of [[0.32, 0.32], [0.68, 0.32], [0.32, 0.68], [0.68, 0.68]]) m.box('grit', x + lx - 0.02, y, z + lz - 0.02, x + lx + 0.02, y + 0.42, z + lz + 0.02, dark);
+      m.box('grit', x + 0.3, y + 0.47, z + 0.3, x + 0.7, y + 0.95, z + 0.34, wood);
+      break;
+    }
+    case 'K': {
+      m.box('grit', x + 0.05, y, z + 0.05, x + 0.95, y + 0.88, z + 0.95, color('#c9c6bb'));
+      for (const [bx, bz] of [[0.28, 0.28], [0.72, 0.28], [0.28, 0.72], [0.72, 0.72]]) m.cyl('grit', x + bx, y + 0.88, z + bz, 0.12, y + 0.9, 0.12, 8, color('#2b2b29'));
+      break;
+    }
+    case 'R': {
+      m.box('grit', x + 0.08, y, z + 0.08, x + 0.92, y + 1.75, z + 0.92, color(state === 1 ? '#bdbbb2' : '#d3d1c8'));
+      if (state === 1) m.rbox('grit', x + 0.95, y + 0.9, z + 0.5, 0.05, 1.6, 0.8, 0.9, color('#d3d1c8'));
+      break;
+    }
+    case 'C': case 'k': {
+      const [a, c, e, f] = ins(0.04);
+      m.box('wood', x + a, y, z + c, x + e, y + 0.86, z + f, color('#6a5a48'));
+      m.box('grit', x + a - 0.01, y + 0.86, z + c - 0.01, x + e + 0.01, y + 0.92, z + f + 0.01, color('#8d8b82'));
+      if (ch === 'k') m.box('grit', x + 0.25, y + 0.88, z + 0.25, x + 0.75, y + 0.925, z + 0.75, color('#5d6366'));
+      break;
+    }
+    case 'A': {
+      m.box('wood', x + 0.06, y, z + 0.08, x + 0.94, y + 1.95, z + 0.92, color('#5e4127'));
+      if (state === 1) { m.box('grit', x + 0.1, y, z + 0.1, x + 0.9, y + 0.15, z + 0.9, color('#6a3a32')); }
+      break;
+    }
+    case 'n': {
+      m.box('wood', x + 0.05, y, z + 0.2, x + 0.95, y + 1.85, z + 0.8, color('#4f3723'));
+      const books = ['#7a3a2a', '#3a5a6a', '#6a6a3a', '#5a3a5a', '#3a6a4a', '#8a7a5a'];
+      for (let s = 0; s < 4; s++) for (let i = 0; i < 6; i++) {
+        if (hash2(tx * 9 + i, ty * 4 + s, 5) < 0.25) continue;
+        m.box('grit', x + 0.1 + i * 0.13, y + 0.1 + s * 0.45, z + 0.15, x + 0.21 + i * 0.13, y + 0.4 + s * 0.45, z + 0.22, color(books[(i + s + tx) % books.length]));
+      }
+      break;
+    }
+    case 'F': {
+      const [a, c, e, f] = ins(0.05);
+      const col = color(['#5a4a3a', '#4a5a4a', '#6a4a42'][Math.floor(hash2(tx >> 2, ty >> 2, 9) * 3)]);
+      m.box('grit', x + a, y, z + c, x + e, y + 0.42, z + f, col);
+      if (!(joins & 1)) m.box('grit', x + a, y + 0.42, z + c, x + e, y + 0.85, z + c + 0.2, col.map((v) => v * 0.8));
+      if (state === 1) for (let i = 0; i < 3; i++) m.blob('grit', x + 0.2 + rand() * 0.6, y + 0.44, z + 0.3 + rand() * 0.5, 0.08, 0.05, 0.08, color('#d8d0b4'), rand, 0.3, 0);
+      break;
+    }
+    case 'v': {
+      m.box('wood', x + 0.1, y, z + 0.3, x + 0.9, y + 0.45, z + 0.8, color('#3a2a1a'));
+      m.box('grit', x + 0.15, y + 0.45, z + 0.35, x + 0.85, y + 0.95, z + 0.75, color('#2a2724'));
+      if (state !== 2) m.box('grit', x + 0.2, y + 0.5, z + 0.34, x + 0.8, y + 0.9, z + 0.35, color(state === 1 ? '#141618' : '#2d3438'));
+      break;
+    }
+    case 't': {
+      m.box('grit', x + 0.3, y, z + 0.15, x + 0.7, y + 0.4, z + 0.7, color('#d6d3c9'));
+      m.box('grit', x + 0.28, y + 0.4, z + 0.12, x + 0.72, y + 0.8, z + 0.25, color('#c6c3b9'));
+      break;
+    }
+    case 'u': {
+      const [a, c, e, f] = ins(0.04);
+      m.box('grit', x + a, y, z + c, x + e, y + 0.55, z + f, color('#d6d3c9'));
+      m.box('grit', x + a + 0.08, y + 0.5, z + c + 0.08, x + e - 0.08, y + 0.56, z + f - 0.08, color('#9aa8aa'));
+      break;
+    }
+    case 'S': {
+      const [a, c, e, f] = ins(0.1);
+      const metal = color('#6d6c66');
+      for (const sy of [0.05, 0.5, 0.95, 1.4]) m.box('grit', x + a, y + sy, z + c, x + e, y + sy + 0.03, z + f, metal);
+      for (const [lx, lz] of [[a, c], [e - 0.04, c], [a, f - 0.04], [e - 0.04, f - 0.04]]) m.box('grit', x + lx, y, z + lz, x + lx + 0.04, y + 1.45, z + lz + 0.04, color('#45443e'));
+      if (state !== 1) {
+        const goods = ['#a5503a', '#c4a24a', '#4a6a8a', '#6a8a4a', '#8a6a4a', '#b8b0a0'];
+        for (const sy of [0.08, 0.53, 0.98]) for (let i = 0; i < 3; i++) {
+          if (hash2(tx * 3 + i, ty * 7 + Math.round(sy * 10), 11) < 0.45) continue;
+          const gx = x + 0.2 + i * 0.25;
+          m.box('grit', gx, y + sy, z + 0.3, gx + 0.18, y + sy + 0.25, z + 0.7, color(goods[(i + tx + ty) % goods.length]));
+        }
+      }
+      break;
+    }
+    case 'x': {
+      if (state === 1) { m.rbox('wood', x + 0.5, y + 0.15, z + 0.5, 0.6, 0.3, 0.6, h * 3, color('#7a6240')); m.rbox('wood', x + 0.7, y + 0.03, z + 0.3, 0.6, 0.04, 0.12, h * 9, color('#7a6240')); break; }
+      m.rbox('wood', x + 0.5, y + 0.3, z + 0.5, 0.62, 0.6, 0.62, h * 0.6, color('#7a6240'));
+      break;
+    }
+    case 'o': {
+      m.cyl('metal', x + 0.5, y, z + 0.5, 0.3, y + 0.9, 0.3, 10, color(h < 0.5 ? '#4e5a3e' : '#6a3a2a'), { colTop: color('#3a3a34') });
+      break;
+    }
+    case 'H': {
+      const [a, c, e, f] = ins(0.04);
+      m.box('grit', x + a, y, z + c, x + e, y + 0.9, z + f, color('#a8924e'));
+      break;
+    }
+    case 'L': {
+      m.box('grit', x + 0.08, y, z + 0.15, x + 0.92, y + 1.8, z + 0.85, color('#56604e'));
+      for (const lx of [0.3, 0.7]) m.box('grit', x + lx - 0.01, y + 0.2, z + 0.14, x + lx + 0.01, y + 1.7, z + 0.15, color('#2a3026'));
+      break;
+    }
+    case 'w': {
+      const [a, c, e, f] = ins(0.05);
+      m.box('wood', x + a, y + 0.82, z + c, x + e, y + 0.9, z + f, color('#7a6a52'));
+      m.box('grit', x + a + 0.05, y, z + c + 0.05, x + e - 0.05, y + 0.82, z + f - 0.05, color('#4e4232'));
+      if (h < 0.5) m.box('grit', x + 0.3, y + 0.9, z + 0.4, x + 0.6, y + 0.96, z + 0.5, color('#6e7478'));
+      break;
+    }
+    case 'r': {
+      const [a, c, e, f] = ins(0.05);
+      const col = color(['#6a3a32', '#3a4a5a', '#5a4a2a'][Math.floor(hash2(tx >> 2, ty >> 2, 21) * 3)]);
+      m.box('grit', x + a, y, z + c, x + e, y + 0.015, z + f, col);
+      break;
+    }
+    case 'y': {
+      m.box('metal', x + 0.05, y + 0.1, z + 0.4, x + 0.95, y + 0.62, z + 0.55, color('#bdbbb2'));
+      break;
+    }
+  }
+}
+
+export function isSurfaceChar(ch) { return ch && FURNITURE[ch]; }
