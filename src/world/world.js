@@ -15,6 +15,10 @@ export class World {
     this.furn = new Uint8Array(n);         // FURN_INDEX (0 = none)
     this.building = new Int16Array(n);     // building id + 1 for interior tiles (0 = outside)
     this.blocked = new Uint8Array(n);      // trees, cars, props
+    this.winState = new Uint8Array(n);     // windows: 1 intact, 2 broken, 3 boarded
+    this.furnState = new Uint8Array(n);    // 0 normal, 1 damaged/disturbed, 2 TV switched on
+    this.tvs = [];                         // TVs still on (animated)
+    this.forestField = () => 0;            // continuous 0..1 forest density (for blending)
     this.doors = new Map();                // tile index -> door
     this.trees = [];
     this.bushes = [];
@@ -130,11 +134,11 @@ export class World {
         const tx = x + i, ty = y + j;
         if (!this.inBounds(tx, ty)) continue;
         const k = this.idx(tx, ty);
-        this.struct[k] = S.NONE; this.furn[k] = 0; this.blocked[k] = 0;
+        this.struct[k] = S.NONE; this.furn[k] = 0; this.blocked[k] = 0; this.furnState[k] = 0;
         this.ground[k] = floorAt(i, j);
         this.wallStyle[k] = t.wall;
         if (c === 'W') this.struct[k] = S.WALL;
-        else if (c === 'G') this.struct[k] = S.WINDOW;
+        else if (c === 'G') { this.struct[k] = S.WINDOW; this.winState[k] = 1; }
         else if (c === 'D') {
           this.struct[k] = S.DOORWAY;
           this.building[k] = id + 1;
@@ -153,10 +157,6 @@ export class World {
     for (const d of this.doors.values()) {
       if (d.building !== id) continue;
       d.horizontal = this.isWallLike(d.tx - 1, d.ty) || this.isWallLike(d.tx + 1, d.ty);
-      if (d.horizontal && (this.struct[this.idx(d.tx - 1, d.ty)] !== S.WALL && this.struct[this.idx(d.tx + 1, d.ty)] !== S.WALL)) {
-        // double doors next to each other: still horizontal
-        d.horizontal = true;
-      }
     }
     return b;
   }

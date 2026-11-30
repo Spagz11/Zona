@@ -235,16 +235,35 @@ export function drawWallTop(ctx, x, y, conn, style, isWindow, tx, ty) {
   }
   if (isWindow) {
     const vert = (conn & 5) && !(conn & 10);
+    // winState: 1 = intact, 2 = broken, 3 = boarded up
+    const st = isWindow === true ? 1 : isWindow;
+    const glassBack = st === 2 ? '#141a1c' : '#2f3d42';
     if (vert) {
-      px(ctx, x + B0 + 1, y + 2, '#2f3d42', BW - 2, 12);
-      px(ctx, x + B0 + 2, y + 2, '#7f9aa3', 2, 12);
-      px(ctx, x + B0 + 2, y + 4, '#b9ccd0', 1, 4);
+      px(ctx, x + B0 + 1, y + 2, glassBack, BW - 2, 12);
+      if (st === 1) {
+        px(ctx, x + B0 + 2, y + 2, '#7f9aa3', 2, 12);
+        px(ctx, x + B0 + 2, y + 4, '#b9ccd0', 1, 4);
+      } else if (st === 2) {
+        px(ctx, x + B0 + 2, y + 2, '#7f9aa3', 2, 2); px(ctx, x + B0 + 1, y + 12, '#7f9aa3', 2, 2);
+        px(ctx, x + B0 + 3, y + 3, '#b9ccd0', 1, 1);
+      }
       px(ctx, x + B0 + 1, y + 7, col.light, BW - 2, 1);
+      if (st === 3) {
+        for (const oy of [2, 6, 10]) { px(ctx, x + B0 - 1, y + oy, '#3a2a1a', BW + 2, 3); px(ctx, x + B0 - 1, y + oy, '#7a5c3a', BW + 2, 2); px(ctx, x + B0, y + oy, '#2a2a28', 1, 1); px(ctx, x + B0 + BW - 1, y + oy, '#2a2a28', 1, 1); }
+      }
     } else {
-      px(ctx, x + 2, y + B0 + 1, '#2f3d42', 12, BW - 2);
-      px(ctx, x + 2, y + B0 + 2, '#7f9aa3', 12, 2);
-      px(ctx, x + 4, y + B0 + 2, '#b9ccd0', 4, 1);
+      px(ctx, x + 2, y + B0 + 1, glassBack, 12, BW - 2);
+      if (st === 1) {
+        px(ctx, x + 2, y + B0 + 2, '#7f9aa3', 12, 2);
+        px(ctx, x + 4, y + B0 + 2, '#b9ccd0', 4, 1);
+      } else if (st === 2) {
+        px(ctx, x + 2, y + B0 + 2, '#7f9aa3', 2, 2); px(ctx, x + 12, y + B0 + 1, '#7f9aa3', 2, 2);
+        px(ctx, x + 3, y + B0 + 3, '#b9ccd0', 1, 1);
+      }
       px(ctx, x + 7, y + B0 + 1, col.light, 1, BW - 2);
+      if (st === 3) {
+        for (const ox of [2, 6, 10]) { px(ctx, x + ox, y + B0 - 1, '#3a2a1a', 3, BW + 2); px(ctx, x + ox, y + B0 - 1, '#7a5c3a', 2, BW + 2); px(ctx, x + ox, y + B0, '#2a2a28', 1, 1); px(ctx, x + ox, y + B0 + BW - 1, '#2a2a28', 1, 1); }
+      }
     }
   }
 }
@@ -294,8 +313,9 @@ function box(ctx, x, y, joins, inset, fill, edge, light) {
   return { bx, by, bw, bh };
 }
 
-export function drawFurniture(ctx, x, y, ch, joins, tx, ty) {
+export function drawFurniture(ctx, x, y, ch, joins, tx, ty, state = 0) {
   const h = hash2(tx, ty, 77);
+  if (state) { if (drawFurnitureDamaged(ctx, x, y, ch, joins, tx, ty, h)) return; }
   switch (ch) {
     case 'B': case 'b': {
       const blanket = ['#5b6b7a', '#7a5450', '#5e6e52', '#6f6a5a'][Math.floor(hash2(tx >> 1, ty >> 1, 3) * 4)];
@@ -442,6 +462,91 @@ export function drawFurniture(ctx, x, y, ch, joins, tx, ty) {
   }
 }
 
+// Damaged / disturbed versions of furniture. Returns true if handled.
+function drawFurnitureDamaged(ctx, x, y, ch, joins, tx, ty, h) {
+  switch (ch) {
+    case 'T': { // flipped table: underside showing, legs in the air
+      const r = box(ctx, x, y, joins, 2, '#4a3320', '#2a1b10', null);
+      px(ctx, r.bx + 2, r.by + 2, '#3c2918', r.bw - 4, 1);
+      const legs = [];
+      if (!(joins & 1) && !(joins & 8)) legs.push([r.bx + 1, r.by + 1]);
+      if (!(joins & 1) && !(joins & 2)) legs.push([r.bx + r.bw - 4, r.by + 1]);
+      if (!(joins & 4) && !(joins & 8)) legs.push([r.bx + 1, r.by + r.bh - 4]);
+      if (!(joins & 4) && !(joins & 2)) legs.push([r.bx + r.bw - 4, r.by + r.bh - 4]);
+      for (const [lx, ly] of legs) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(lx + 2, ly + 3, 3, 3); px(ctx, lx, ly, '#2a1b10', 3, 3); px(ctx, lx, ly, '#8a6644', 2, 2); }
+      return true;
+    }
+    case 'h': { // chair knocked over
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + 4, y + 8, 10, 5);
+      px(ctx, x + 3, y + 6, '#3a2717', 10, 5);
+      px(ctx, x + 4, y + 7, '#6a4a2e', 8, 3);
+      px(ctx, x + 12, y + 4, '#4e3520', 2, 8);
+      return true;
+    }
+    case 'F': { // torn sofa with stuffing
+      const col = '#5a4a3a';
+      const r = box(ctx, x, y, joins, 1, col, '#2a221a', shade(col, 0.12));
+      if (!(joins & 1)) px(ctx, r.bx, r.by, shade(col, -0.25), r.bw, 4);
+      for (let i = 0; i < 5; i++) {
+        const ox = r.bx + 1 + Math.floor(hash2(tx, ty * 5 + i, 3) * (r.bw - 3)), oy = r.by + 3 + Math.floor(hash2(tx * 5 + i, ty, 4) * (r.bh - 5));
+        px(ctx, ox, oy, i % 2 ? '#d8d0b4' : '#bfb595', 2, 1);
+      }
+      px(ctx, r.bx + 3, r.by + 6, '#1e1812', 5, 1);
+      return true;
+    }
+    case 'A': { // wardrobe hanging open, clothes spilling out
+      const r = box(ctx, x, y, joins, 1, '#241810', '#2e1f12', null);
+      const cols = ['#5a4a6a', '#6a3a32', '#3a5a4a', '#8a8070'];
+      for (let i = 0; i < 4; i++) px(ctx, r.bx + 2 + i * 3, r.by + 2, cols[(i + tx) % 4], 2, r.bh - 5);
+      px(ctx, r.bx + 1, r.by + r.bh - 1, '#73522f', r.bw - 2, 2);
+      px(ctx, r.bx + 3, r.by + r.bh + 1, cols[(tx + ty) % 4], 4, 2);
+      return true;
+    }
+    case 'R': { // fridge door open, dark inside
+      const r = box(ctx, x, y, joins, 1, '#3a3a36', '#5a5952', null);
+      px(ctx, r.bx + 2, r.by + 2, '#2a2a27', r.bw - 4, r.bh - 4);
+      px(ctx, r.bx + 2, r.by + 6, '#77756d', r.bw - 4, 1);
+      px(ctx, r.bx + 3, r.by + 3, '#5a6a3a', 2, 2);
+      px(ctx, r.bx + r.bw - 2, r.by + r.bh - 1, '#d3d1c8', 2, 4);
+      return true;
+    }
+    case 'v': { // smashed TV
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + 3, y + 5, 12, 9);
+      px(ctx, x + 2, y + 3, '#2a2724', 12, 9);
+      px(ctx, x + 3, y + 4, '#141618', 10, 6);
+      px(ctx, x + 5, y + 5, '#6a7a80', 1, 1); px(ctx, x + 6, y + 6, '#6a7a80', 1, 1); px(ctx, x + 7, y + 7, '#6a7a80', 2, 1); px(ctx, x + 9, y + 6, '#6a7a80', 1, 1);
+      px(ctx, x + 4, y + 13, '#8a9aa0', 1, 1); px(ctx, x + 10, y + 14, '#8a9aa0', 1, 1);
+      return true;
+    }
+    case 'S': { // ransacked shelf
+      box(ctx, x, y, joins, 2, '#6d6c66', '#33322e', '#86857e');
+      if (h < 0.4) px(ctx, x + 3, y + 3, '#a5503a', 3, 3);
+      return true;
+    }
+    case 'B': case 'b': { // messy bed
+      const r = box(ctx, x, y, joins, 1, '#8a8474', '#3a2a1c', null);
+      px(ctx, r.bx + 2, r.by + 3, '#5b6b7a', r.bw - 5, r.bh - 6);
+      px(ctx, r.bx + 4, r.by + 5, '#4a5866', 3, 2);
+      if (ch === 'B') px(ctx, r.bx + r.bw - 6, r.by + 1, '#d6d0bd', 4, 4);
+      return true;
+    }
+    case 'x': { // broken crate
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x + 3, y + 4, 12, 12);
+      px(ctx, x + 2, y + 2, '#4a3a22', 12, 12);
+      px(ctx, x + 3, y + 3, '#2a2016', 10, 10);
+      px(ctx, x + 3, y + 3, '#7a6240', 10, 2); px(ctx, x + 3, y + 3, '#7a6240', 2, 10);
+      px(ctx, x + 9, y + 12, '#7a6240', 6, 2);
+      return true;
+    }
+    case 'C': case 'k': { // dirty counter with clutter
+      const r = box(ctx, x, y, joins, 1, '#7d7b72', '#45433d', '#949288');
+      px(ctx, r.bx + 3, r.by + 3, '#c8c4b4', 3, 3); px(ctx, r.bx + 8, r.by + 5, '#4a6a5a', 2, 4);
+      return true;
+    }
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------------------
 // Ground decals (flowers, stones, leaves, oil stains, road paint)
 // ---------------------------------------------------------------------------
@@ -494,29 +599,46 @@ function drawPerson(ctx, ox, oy, phase, moving, colors) {
   const swing = moving ? Math.sin(phase) : 0;
   const leg = Math.round(swing * 4);
   const arm = Math.round(-swing * 3);
+  const hands = colors.gloves || colors.skin;
   // legs/boots (only visible when stepping)
   const legY1 = cy - 3, legY2 = cy + 1;
   px(ctx, cx - 2 + leg, legY1, colors.pants, 4, 3);
   px(ctx, cx - 2 - leg, legY2, colors.pants, 4, 3);
   px(ctx, cx + 1 + leg, legY1, colors.boots, 2, 3);
   px(ctx, cx + 1 - leg, legY2, colors.boots, 2, 3);
+  // backpack sits behind the shoulders (west, since we face east)
+  if (colors.backpack) {
+    const bw = colors.backpackSize || 4;
+    px(ctx, cx - 4 - bw, cy - 4, shade(colors.backpack, -0.35), bw + 1, 8);
+    px(ctx, cx - 4 - bw, cy - 4, colors.backpack, bw, 7);
+    px(ctx, cx - 3 - bw, cy - 3, shade(colors.backpack, 0.15), bw - 2, 1);
+  }
   // arms
   px(ctx, cx - 2 + arm, cy - 7, colors.jacketDark, 4, 3);
   px(ctx, cx - 2 - arm, cy + 4, colors.jacketDark, 4, 3);
-  px(ctx, cx + 2 + arm, cy - 7, colors.skin, 2, 2);
-  px(ctx, cx + 2 - arm, cy + 5, colors.skin, 2, 2);
+  px(ctx, cx + 2 + arm, cy - 7, hands, 2, 2);
+  px(ctx, cx + 2 - arm, cy + 5, hands, 2, 2);
   // torso (shoulders span north-south when facing east)
   ctx.fillStyle = colors.jacket;
   ctx.beginPath(); ctx.ellipse(cx - 0.5, cy, 3.5, 5.5, 0, 0, Math.PI * 2); ctx.fill();
   px(ctx, cx - 3, cy - 4, colors.jacketLight, 2, 3);
   px(ctx, cx + 1, cy - 1, colors.jacketDark, 2, 3); // collar/zip
+  if (colors.vest) { px(ctx, cx - 3, cy - 3, colors.vest, 5, 2); px(ctx, cx - 3, cy + 2, colors.vest, 5, 2); }
+  if (colors.backpack) { px(ctx, cx - 2, cy - 5, shade(colors.backpack, -0.3), 1, 10); }
   // head
   ctx.fillStyle = colors.skin;
   ctx.beginPath(); ctx.arc(cx + 0.5, cy, 3, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = colors.hair;
-  ctx.beginPath(); ctx.arc(cx - 0.3, cy, 2.8, Math.PI * 0.55, Math.PI * 1.45); ctx.fill();
-  px(ctx, cx - 2, cy - 2, colors.hair, 2, 4);
-  px(ctx, cx - 1, cy - 1, shade(colors.hair, 0.2), 1, 1);
+  if (colors.hat) {
+    ctx.fillStyle = colors.hat;
+    ctx.beginPath(); ctx.arc(cx - 0.2, cy, 3, Math.PI * 0.4, Math.PI * 1.6); ctx.fill();
+    px(ctx, cx - 3, cy - 2, colors.hat, 3, 4);
+    px(ctx, cx - 2, cy - 1, shade(colors.hat, 0.2), 1, 1);
+  } else {
+    ctx.fillStyle = colors.hair;
+    ctx.beginPath(); ctx.arc(cx - 0.3, cy, 2.8, Math.PI * 0.55, Math.PI * 1.45); ctx.fill();
+    px(ctx, cx - 2, cy - 2, colors.hair, 2, 4);
+    px(ctx, cx - 1, cy - 1, shade(colors.hair, 0.2), 1, 1);
+  }
 }
 
 export const SURVIVOR_COLORS = {
@@ -524,15 +646,47 @@ export const SURVIVOR_COLORS = {
   pants: '#3b4252', boots: '#241f1a', skin: '#c99d7d', hair: '#3a2a1e',
 };
 
-export function makePlayerSheet(scene, key = 'player', colors = SURVIVOR_COLORS) {
-  const { c, ctx } = makeCanvas(PLAYER_FRAME * PLAYER_FRAMES, PLAYER_FRAME);
+// Colours for the player sprite based on what they're wearing
+export function lookFromEquipment(slots) {
+  const skin = '#c99d7d';
+  const torso = slots.torso?.def.look;
+  const c = {
+    skin, hair: '#3a2a1e',
+    jacket: torso || '#b8907a',
+    pants: slots.legs?.def.look || '#8a7466',
+    boots: slots.feet?.def.look || '#b8907a',
+    hat: slots.head?.def.look || null,
+    gloves: slots.gloves ? '#5a4a3a' : null,
+    vest: slots.vest?.def.look || null,
+    backpack: slots.back?.def.look || null,
+    backpackSize: slots.back ? Math.min(6, slots.back.def.cargo[0] - 1) : 0,
+  };
+  c.jacketDark = shade(c.jacket, -0.25);
+  c.jacketLight = shade(c.jacket, 0.15);
+  return c;
+}
+
+function paintPlayer(ctx, colors) {
+  ctx.clearRect(0, 0, PLAYER_FRAME * PLAYER_FRAMES, PLAYER_FRAME);
   for (let i = 0; i < PLAYER_FRAMES; i++) {
     const phase = i === 0 ? 0 : ((i - 1) / (PLAYER_FRAMES - 1)) * Math.PI * 2;
     drawPerson(ctx, i * PLAYER_FRAME, 0, phase, i > 0, colors);
   }
-  outline(c, [10, 12, 9, 170]);
+  outline(ctx.canvas, [10, 12, 9, 170]);
+}
+
+export function makePlayerSheet(scene, key = 'player', colors = SURVIVOR_COLORS) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
-  scene.textures.addSpriteSheet(key, c, { frameWidth: PLAYER_FRAME, frameHeight: PLAYER_FRAME });
+  const tex = scene.textures.createCanvas(key, PLAYER_FRAME * PLAYER_FRAMES, PLAYER_FRAME);
+  for (let i = 0; i < PLAYER_FRAMES; i++) tex.add(i, 0, i * PLAYER_FRAME, 0, PLAYER_FRAME, PLAYER_FRAME);
+  paintPlayer(tex.getContext(), colors);
+  tex.refresh();
+  return tex;
+}
+
+export function repaintPlayer(tex, colors) {
+  paintPlayer(tex.getContext(), colors);
+  tex.refresh();
 }
 
 // Trees ---------------------------------------------------------------

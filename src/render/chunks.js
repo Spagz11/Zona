@@ -3,7 +3,8 @@
 
 import { TILE, CHUNK, DEPTH } from '../config.js';
 import { G, S, NATURAL, FRAYS } from '../world/tiles.js';
-import { hash2, fbm } from '../rng.js';
+import { hash2, fbm, valueNoise } from '../rng.js';
+import { drawDecal, drawIvy } from './decor.js';
 import {
   makeCanvas, buildGroundTiles, GROUND_VARIANTS, GROUND_EDGE, TINT_DRY, TINT_DARK,
   drawWallShadow, drawWallOutline, drawWallTop, drawFence, drawFurniture, drawGrassDecal, drawCrack,
@@ -16,6 +17,13 @@ export class ChunkRenderer {
     this.scene = scene;
     this.world = world;
     this.tiles = buildGroundTiles();
+    this.tilePx = this.tiles.map((vars) => vars.map((c) => c.getContext('2d').getImageData(0, 0, TILE, TILE).data));
+    this.decalBuckets = new Map();
+    for (const d of world.decals) {
+      const k = `${Math.floor(d.x / CPX)},${Math.floor(d.y / CPX)}`;
+      if (!this.decalBuckets.has(k)) this.decalBuckets.set(k, []);
+      this.decalBuckets.get(k).push(d);
+    }
     this.live = new Map(); // "cx,cy" -> image
     this.cols = Math.ceil(world.width / CHUNK);
     this.rows = Math.ceil(world.height / CHUNK);
@@ -68,27 +76,8 @@ export class ChunkRenderer {
     const tx0 = cx * CHUNK, ty0 = cy * CHUNK;
     const tx1 = Math.min(w.width, tx0 + CHUNK), ty1 = Math.min(w.height, ty0 + CHUNK);
 
-    // 1. Ground tiles
-    for (let ty = ty0; ty < ty1; ty++) for (let tx = tx0; tx < tx1; tx++) {
-      const g = w.ground[w.idx(tx, ty)];
-      const v = Math.floor(hash2(tx, ty, g) * GROUND_VARIANTS);
-      ctx.drawImage(this.tiles[g][v], (tx - tx0) * TILE, (ty - ty0) * TILE);
-    }
-
-    // 2. Large-scale tint for natural ground (patches of dry and lush grass)
-    for (let ty = ty0; ty < ty1; ty++) for (let tx = tx0; tx < tx1; tx++) {
-      if (!NATURAL.has(w.ground[w.idx(tx, ty)])) continue;
-      for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) {
-        const wx = tx + sx / 4 + 0.125, wy = ty + sy / 4 + 0.125;
-        const n = fbm(wx / 10, wy / 10, 42);
-        let col = null, a = 0;
-        if (n > 0.56) { col = TINT_DRY; a = Math.min(0.28, (n - 0.56) * 1.6); }
-        else if (n < 0.44) { col = TINT_DARK; a = Math.min(0.3, (0.44 - n) * 1.6); }
-        if (!col) continue;
-        ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${a.toFixed(3)})`;
-        ctx.fillRect((tx - tx0) * TILE + sx * 4, (ty - ty0) * TILE + sy * 4, 4, 4);
-      }
-    }
+    // 1-2. Ground, built pixel by pixel so natural ground blends smoothly
+    this.paintGround(ctx, tx0, ty0, tx1, ty1);
 
     // 3. Frayed edges where roads and soil meet grass
     for (let ty = ty0; ty < ty1; ty++) for (let tx = tx0; tx < tx1; tx++) {
@@ -113,29 +102,6 @@ export class ChunkRenderer {
       }
     }
 
-    // 3b. Soft border between open grass and forest floor
-    for (let ty = ty0; ty < ty1; ty++) for (let tx = tx0; tx < tx1; tx++) {
-      if (w.ground[w.idx(tx, ty)] !== G.GRASS) continue;
-      const px0 = (tx - tx0) * TILE, py0 = (ty - ty0) * TILE;
-      for (let sy = 0; sy < TILE; sy += 2) for (let sx = 0; sx < TILE; sx += 2) {
-        // distance-weighted chance of forest floor showing through
-        const fx = tx + (sx + 1) / TILE, fy = ty + (sy + 1) / TILE;
-        let near = 99;
-        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
-          const nx = tx + i, ny = ty + j;
-          if (!w.inBounds(nx, ny) || w.ground[w.idx(nx, ny)] !== G.FOREST) continue;
-          const dx = Math.max(nx - fx, 0, fx - (nx + 1)), dy = Math.max(ny - fy, 0, fy - (ny + 1));
-          near = Math.min(near, Math.hypot(dx, dy));
-        }
-        if (near > 2) continue;
-        const r = hash2(tx * 16 + sx, ty * 16 + sy, 57);
-        if (r < (1 - near / 2) * 0.85) {
-          ctx.fillStyle = GROUND_EDGE[G.FOREST][Math.floor(r * 97) % 4];
-          ctx.fillRect(px0 + sx, py0 + sy, 2, 2);
-        }
-      }
-    }
-
     // 3c. Occasional cracks in asphalt
     for (let ty = ty0; ty < ty1; ty++) for (let tx = tx0; tx < tx1; tx++) {
       if (w.ground[w.idx(tx, ty)] !== G.ASPHALT) continue;
@@ -154,18 +120,6 @@ export class ChunkRenderer {
 
     const ox = -tx0 * TILE, oy = -ty0 * TILE; // world px -> chunk px
     const inChunk = (x, y, pad) => x > tx0 * TILE - pad && x < tx1 * TILE + pad && y > ty0 * TILE - pad && y < ty1 * TILE + pad;
-
-    // 5. Road paint
-    for (const d of w.decals) {
-      if (!inChunk(d.x, d.y, 32)) continue;
-      if (d.type === 'dash') {
-        for (let i = 0; i < d.len; i++) {
-          if (hash2(d.x + i, d.y, 3) < 0.3) continue; // worn paint
-          ctx.fillStyle = hash2(d.x + i, d.y, 4) < 0.5 ? '#b8b4a0' : '#9c9886';
-          ctx.fillRect(d.x + i + ox, d.y + oy, 1, 2);
-        }
-      }
-    }
 
     // 6. Shadows: buildings, trees, cars, props
     ctx.fillStyle = 'rgba(0,0,0,0.30)';
@@ -199,10 +153,26 @@ export class ChunkRenderer {
       ctx.restore();
     }
 
+    // 6b. Decals: road paint, litter, debris, plants
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const bucket = this.decalBuckets.get(`${cx + dx},${cy + dy}`);
+      if (!bucket) continue;
+      for (const d of bucket) {
+        if (!inChunk(d.x, d.y, 24)) continue;
+        if (d.type === 'dash') {
+          for (let i = 0; i < d.len; i++) {
+            if (hash2(d.x + i, d.y, 3) < 0.3) continue; // worn paint
+            ctx.fillStyle = hash2(d.x + i, d.y, 4) < 0.5 ? '#b8b4a0' : '#9c9886';
+            ctx.fillRect(d.x + i + ox, d.y + oy, 1, 2);
+          }
+        } else drawDecal(ctx, d.type, d.x + ox, d.y + oy, d.r);
+      }
+    }
+
     // 7. Furniture
     for (let ty = ty0; ty < ty1; ty++) for (let tx = tx0; tx < tx1; tx++) {
       const ch = w.getFurn(tx, ty);
-      if (ch) drawFurniture(ctx, (tx - tx0) * TILE, (ty - ty0) * TILE, ch, w.furnJoins(tx, ty), tx, ty);
+      if (ch) drawFurniture(ctx, (tx - tx0) * TILE, (ty - ty0) * TILE, ch, w.furnJoins(tx, ty), tx, ty, w.furnState[w.idx(tx, ty)] === 1 ? 1 : 0);
     }
 
     // 8. Walls, windows (3 passes so joints are seamless) and fences.
@@ -217,7 +187,20 @@ export class ChunkRenderer {
     }
     for (const [tx, ty, s, conn] of walls) if (s !== S.DOORWAY) drawWallShadow(ctx, (tx - tx0) * TILE, (ty - ty0) * TILE, conn);
     for (const [tx, ty, s, conn, st] of walls) if (s !== S.DOORWAY) drawWallOutline(ctx, (tx - tx0) * TILE, (ty - ty0) * TILE, conn, st);
-    for (const [tx, ty, s, conn, st] of walls) if (s !== S.DOORWAY) drawWallTop(ctx, (tx - tx0) * TILE, (ty - ty0) * TILE, conn, st, s === S.WINDOW, tx, ty);
+    for (const [tx, ty, s, conn, st] of walls) if (s !== S.DOORWAY) drawWallTop(ctx, (tx - tx0) * TILE, (ty - ty0) * TILE, conn, st, s === S.WINDOW ? w.winState[w.idx(tx, ty)] || 1 : false, tx, ty);
+    // Ivy creeping over the outside walls of some buildings
+    for (const [tx, ty, s, conn] of walls) {
+      if (s === S.DOORWAY) continue;
+      const bid = this.wallOwner(tx, ty);
+      if (bid < 0) continue;
+      const b = w.buildings[bid];
+      if (!b.ivy || hash2(tx, ty, 61) > b.ivy * 0.8) continue;
+      let outside = 0;
+      const outdoor = (x, y) => w.inBounds(x, y) && !w.building[w.idx(x, y)] && !w.struct[w.idx(x, y)];
+      if (outdoor(tx, ty - 1)) outside |= 1; if (outdoor(tx + 1, ty)) outside |= 2;
+      if (outdoor(tx, ty + 1)) outside |= 4; if (outdoor(tx - 1, ty)) outside |= 8;
+      if (outside) drawIvy(ctx, (tx - tx0) * TILE, (ty - ty0) * TILE, outside, tx, ty, b.ivy);
+    }
     // Door thresholds
     for (const [tx, ty, s] of walls) {
       if (s !== S.DOORWAY) continue;
@@ -235,6 +218,66 @@ export class ChunkRenderer {
     this.scene.textures.addCanvas(key, c);
     const img = this.scene.add.image(cx * CPX, cy * CPX, key).setOrigin(0, 0).setDepth(DEPTH.ground);
     return img;
+  }
+
+  // Which building does a wall tile belong to?
+  wallOwner(tx, ty) {
+    const w = this.world;
+    for (const b of w.buildings) if (tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) return b.id;
+    return -1;
+  }
+
+  paintGround(ctx, tx0, ty0, tx1, ty1) {
+    const w = this.world;
+    const W = (tx1 - tx0) * TILE, H = (ty1 - ty0) * TILE;
+    const img = ctx.createImageData(W, H);
+    const out = img.data;
+    const cw = tx1 - tx0 + 1, ch = ty1 - ty0 + 1;
+    // Sample smooth fields at tile corners, interpolate per pixel
+    const forest = new Float32Array(cw * ch), tint = new Float32Array(cw * ch);
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+      forest[j * cw + i] = w.forestField(tx0 + i, ty0 + j);
+      tint[j * cw + i] = fbm((tx0 + i) / 10, (ty0 + j) / 10, 42);
+    }
+    // Finer noise (every 4px) gives the forest edge a ragged, organic shape
+    const nw = W / 4 + 1, nh = H / 4 + 1;
+    const fine = new Float32Array(nw * nh);
+    for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) fine[j * nw + i] = valueNoise((tx0 * 4 + i) / 3, (ty0 * 4 + j) / 3, 17);
+    const lerp2 = (arr, stride, gx, gy) => {
+      const ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy;
+      const a = arr[iy * stride + ix], b = arr[iy * stride + ix + 1], c = arr[(iy + 1) * stride + ix], d = arr[(iy + 1) * stride + ix + 1];
+      return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+    };
+    for (let ty = ty0; ty < ty1; ty++) for (let tx = tx0; tx < tx1; tx++) {
+      const g = w.ground[w.idx(tx, ty)];
+      const natural = NATURAL.has(g);
+      const v = Math.floor(hash2(tx, ty, g) * GROUND_VARIANTS);
+      const own = this.tilePx[g][v];
+      const gv = this.tilePx[G.GRASS][Math.floor(hash2(tx, ty, G.GRASS) * GROUND_VARIANTS)];
+      const fv = this.tilePx[G.FOREST][Math.floor(hash2(tx, ty, G.FOREST) * GROUND_VARIANTS)];
+      for (let py = 0; py < TILE; py++) for (let pxl = 0; pxl < TILE; pxl++) {
+        const ti = (py * TILE + pxl) * 4;
+        const X = (tx - tx0) * TILE + pxl, Y = (ty - ty0) * TILE + py;
+        const oi = (Y * W + X) * 4;
+        let r, gg, b;
+        if (natural) {
+          const gx = (X + 0.5) / TILE, gy = (Y + 0.5) / TILE;
+          const f = lerp2(forest, cw, gx, gy) + (lerp2(fine, nw, X / 4, Y / 4) - 0.5) * 0.7 + (hash2(X + tx0 * 16, Y + ty0 * 16, 5) - 0.5) * 0.12;
+          const src = f > 0.5 ? fv : gv;
+          r = src[ti]; gg = src[ti + 1]; b = src[ti + 2];
+          // Smooth dry/lush tint
+          const n = lerp2(tint, cw, gx, gy);
+          let tc = null, a = 0;
+          if (n > 0.55) { tc = TINT_DRY; a = Math.min(0.3, (n - 0.55) * 1.5); }
+          else if (n < 0.45) { tc = TINT_DARK; a = Math.min(0.32, (0.45 - n) * 1.5); }
+          if (tc) { r += (tc[0] - r) * a; gg += (tc[1] - gg) * a; b += (tc[2] - b) * a; }
+        } else {
+          r = own[ti]; gg = own[ti + 1]; b = own[ti + 2];
+        }
+        out[oi] = r; out[oi + 1] = gg; out[oi + 2] = b; out[oi + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
   }
 
   destroy() {

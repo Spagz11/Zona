@@ -7,6 +7,7 @@ import { G } from './tiles.js';
 import { TILE, WORLD_SEED } from '../config.js';
 import { hash2, fbm, mulberry32 } from '../rng.js';
 import { TREE_TYPES, CAR_VARIANTS } from '../render/art.js';
+import { dressWorld } from './dressing.js';
 
 export const TOWN_W = 128;
 export const TOWN_H = 96;
@@ -21,8 +22,10 @@ export function buildTestTown() {
     const d = Math.hypot((x - cx) / rx, (y - cy) / ry);
     return d + (fbm(x / 9, y / 9, seed) - 0.5) * 0.35;
   };
+  // Continuous forest density, used both for tile types and for smooth blending
+  w.forestField = (x, y) => Math.max(0, Math.min(1, (townness(x, y) - 0.9) / 0.2));
   for (let y = 0; y < w.height; y++) for (let x = 0; x < w.width; x++) {
-    w.setGround(x, y, townness(x, y) > 1 ? G.FOREST : G.GRASS);
+    w.setGround(x, y, w.forestField(x + 0.5, y + 0.5) >= 0.5 ? G.FOREST : G.GRASS);
   }
 
   // --- Roads -----------------------------------------------------------------
@@ -136,39 +139,51 @@ export function buildTestTown() {
 
   // Decorative bushes (no collision)
   const rand = mulberry32(seed + 77);
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 1400; i++) {
     const x = Math.floor(rand() * w.width), y = Math.floor(rand() * w.height);
     const k = w.idx(x, y);
     const g = w.ground[k];
+    if (g === G.GRASS && rand() < 0.6) continue;
     if ((g === G.GRASS || g === G.FOREST) && !w.struct[k] && !w.building[k] && !w.blocked[k]) {
       w.bushes.push({ x: (x + rand()) * TILE, y: (y + rand()) * TILE, v: Math.floor(rand() * 3) });
     }
   }
 
+  dressWorld(w, seed);
+
   w.spawn = { x: 12.5 * TILE, y: 47.5 * TILE };
+  // Places a fresh survivor can wake up (on roads and paths at the edge of town)
+  w.spawnPoints = [[3.5, 47.5], [124.5, 47.5], [12.5, 46.5], [39.5, 82.5], [71.5, 30.5], [118.5, 48.5]];
   return w;
 }
 
 function placeTrees(w, seed, townness) {
-  const cell = 3;
   const groundOk = (x, y) => {
     if (!w.inBounds(x, y)) return false;
     const g = w.ground[w.idx(x, y)];
     return g === G.GRASS || g === G.FOREST;
   };
-  for (let cyc = 0; cyc < w.height; cyc += cell) {
-    for (let cxc = 0; cxc < w.width; cxc += cell) {
-      const r = hash2(cxc, cyc, seed + 1);
-      const tx = cxc + Math.floor(hash2(cxc, cyc, seed + 2) * cell);
-      const ty = cyc + Math.floor(hash2(cxc, cyc, seed + 3) * cell);
-      const t = townness(tx, ty);
-      const density = t > 1.05 ? 0.92 : t > 0.9 ? 0.45 : 0.07;
+  const trunk = new Uint8Array(w.width * w.height);
+  // Dense forest uses a fine 2-tile grid, open ground a coarser one
+  for (let ty0 = 0; ty0 < w.height; ty0 += 2) {
+    for (let tx0 = 0; tx0 < w.width; tx0 += 2) {
+      const t = townness(tx0 + 1, ty0 + 1);
+      const forest = t > 1.0;
+      if (!forest && (tx0 % 4 || ty0 % 4)) continue;
+      const cell = forest ? 2 : 4;
+      const r = hash2(tx0, ty0, seed + 1);
+      const density = t > 1.08 ? 0.82 : t > 0.94 ? 0.5 : 0.08;
       if (r > density) continue;
-      // keep trunks clear of roads, buildings, fences and other blockers
+      const tx = tx0 + Math.floor(hash2(tx0, ty0, seed + 2) * cell);
+      const ty = ty0 + Math.floor(hash2(tx0, ty0, seed + 3) * cell);
+      if (!groundOk(tx, ty)) continue;
       let ok = true;
       for (let j = -1; j <= 1 && ok; j++) for (let i = -1; i <= 1 && ok; i++) {
-        if (!groundOk(tx + i, ty + j)) ok = false;
-        else { const k = w.idx(tx + i, ty + j); if (w.struct[k] || w.building[k] || w.blocked[k]) ok = false; }
+        if (!w.inBounds(tx + i, ty + j)) { ok = false; break; }
+        const k = w.idx(tx + i, ty + j);
+        const g = w.ground[k];
+        if (g !== G.GRASS && g !== G.FOREST) ok = false;
+        else if (w.struct[k] || w.building[k] || trunk[k] || (w.blocked[k] && !(i === 0 && j === 0 && false))) ok = false;
       }
       if (!ok) continue;
       // keep canopies off roofs
@@ -179,16 +194,18 @@ function placeTrees(w, seed, townness) {
       if (nearBuilding) continue;
       const pick = hash2(tx, ty, seed + 4);
       let type;
-      if (t > 1.0) type = pick < 0.55 ? TREE_TYPES[0] : pick < 0.8 ? TREE_TYPES[1] : TREE_TYPES[2];
-      else type = pick < 0.55 ? TREE_TYPES[2] : pick < 0.8 ? TREE_TYPES[3] : TREE_TYPES[0];
+      if (forest) type = pick < 0.5 ? TREE_TYPES[0] : pick < 0.72 ? TREE_TYPES[1] : pick < 0.9 ? TREE_TYPES[2] : TREE_TYPES[3];
+      else type = pick < 0.5 ? TREE_TYPES[2] : pick < 0.78 ? TREE_TYPES[3] : TREE_TYPES[0];
       const v = Math.floor(hash2(tx, ty, seed + 5) * type.count);
+      const scale = 0.75 + hash2(tx, ty, seed + 8) * 0.55;
       w.trees.push({
-        key: `${type.key}${v}`, radius: type.radius,
+        key: `${type.key}${v}`, radius: type.radius * scale, scale,
         x: (tx + 0.5) * TILE + (hash2(tx, ty, 6) - 0.5) * 6,
         y: (ty + 0.5) * TILE + (hash2(tx, ty, 7) - 0.5) * 6,
         tx, ty,
       });
-      w.blocked[w.idx(tx, ty)] = 1;
+      const k = w.idx(tx, ty);
+      w.blocked[k] = 1; trunk[k] = 1;
     }
   }
 }

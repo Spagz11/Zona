@@ -41,6 +41,7 @@
     </div>
 
     <div id="toast"></div>
+    <div id="status"></div>
     <div id="fps" class="hidden"></div>
   </div>
 
@@ -72,18 +73,39 @@
       </div>
       <p class="hint" id="controls-hint"></p>
       <div class="panel-buttons">
+        <button id="btn-new-life" class="ghost">Start a new character</button>
         <button id="btn-close-settings" class="primary">Resume</button>
       </div>
-      <p class="version">Zona · Stage 1 (foundation)</p>
+      <p class="version">Zona · Stage 2 (survival &amp; inventory)</p>
     </div>
   </div>
 
-  <!-- Inventory placeholder -->
-  <div id="inventory" class="panel hidden">
-    <div class="panel-inner">
-      <h2>Inventory</h2>
-      <p class="hint">Looting, gear slots, item condition and your survival stats arrive in Stage 2.</p>
-      <div class="panel-buttons"><button id="btn-close-inventory" class="primary">Close</button></div>
+  <!-- Inventory -->
+  <div id="inventory" class="inv hidden">
+    <div class="inv-top">
+      <div class="inv-title">Inventory</div>
+      <div id="inv-weight"></div>
+      <button id="btn-close-inventory" class="inv-x" aria-label="Close">&times;</button>
+    </div>
+    <div class="inv-body">
+      <section class="inv-col" id="inv-vic-col"><h3>Vicinity</h3><div id="inv-vicinity" class="inv-scroll"></div></section>
+      <section class="inv-col inv-gear"><div id="inv-stats"></div><div id="inv-slots"></div></section>
+      <section class="inv-col" id="inv-cargo-col"><h3>Carrying</h3><div id="inv-cargo" class="inv-scroll"></div></section>
+    </div>
+    <div id="inv-detail" class="hidden">
+      <div id="inv-detail-body"></div>
+      <div id="inv-detail-actions"></div>
+      <button id="inv-detail-close" class="inv-x small" aria-label="Close">&times;</button>
+    </div>
+  </div>
+
+  <!-- Death -->
+  <div id="death" class="panel hidden">
+    <div class="title-inner">
+      <h1 class="death">YOU DIED</h1>
+      <p class="sub" id="death-cause"></p>
+      <p class="sub" id="death-time"></p>
+      <button id="btn-respawn" class="primary big">Wake up as a new survivor</button>
     </div>
   </div>
 

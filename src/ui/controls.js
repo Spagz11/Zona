@@ -77,22 +77,26 @@ export class Controls {
     const tap = (el, fn) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
     tap($('btn-interact'), () => { if (this.interactHandler) this.interactHandler(); });
     tap($('btn-run'), () => { this.runToggle = !this.runToggle; $('btn-run').classList.toggle('on', this.runToggle); });
-    tap($('btn-inventory'), () => this.openPanel('inventory'));
+    tap($('btn-inventory'), () => { if (this.inventoryHandler) this.inventoryHandler(); });
     tap($('btn-settings'), () => this.openPanel('settings'));
     $('btn-close-settings').addEventListener('click', () => this.closePanels());
-    $('btn-close-inventory').addEventListener('click', () => this.closePanels());
+    $('btn-new-life').addEventListener('click', () => {
+      if (confirm('Abandon this survivor and start over as someone new?')) { this.closePanels(); if (this.newLifeHandler) this.newLifeHandler(); }
+    });
   }
 
   openPanel(id) {
     this.closePanels();
     $(id).classList.remove('hidden');
     this.paused = true;
+    this.simPaused = id === 'settings';
     this.move.x = this.move.y = 0;
   }
   closePanels() {
     $('settings').classList.add('hidden');
     $('inventory').classList.add('hidden');
     this.paused = false;
+    this.simPaused = false;
   }
 
   setInteract(label) {
@@ -124,8 +128,8 @@ export class Controls {
     $('btn-run').classList.toggle('hidden', s.controls !== 'tap');
     $('fps').classList.toggle('hidden', s.fps !== 'on');
     $('controls-hint').textContent = s.controls === 'joystick'
-      ? 'Joystick: touch anywhere on the left side and drag. Push a little to walk, all the way to run. Use the hand button to open doors.'
-      : 'Tap to move: tap where you want to go and your survivor will find a way there, opening doors on the way. Toggle RUN to run. Tap a door next to you to open or close it.';
+      ? 'Joystick: touch anywhere on the left side and drag. Push a little to walk, all the way to run. The hand button opens doors and searches nearby loot. The backpack opens your inventory.'
+      : 'Tap to move: tap where you want to go and your survivor will find a way there, opening doors on the way. Toggle RUN to run. Tap a door next to you to open or close it, or tap loot next to you to search it.';
     this.move.x = this.move.y = 0;
     if (this.onChange) this.onChange(s);
   }
