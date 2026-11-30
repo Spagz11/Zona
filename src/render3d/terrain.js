@@ -154,7 +154,7 @@ export class Terrain {
           for (let i = 0; i < d.len * 16; i++) {
             if (hash2(Math.round(d.x * 16) + i, Math.round(d.y * 16), 3) < 0.3) continue;
             ctx.fillStyle = hash2(Math.round(d.x * 16) + i, 7, 4) < 0.5 ? '#b8b4a0' : '#9c9886';
-            ctx.fillRect(X + i, Y, 1, 2);
+            if (d.vert) ctx.fillRect(X, Y + i, 2, 1); else ctx.fillRect(X + i, Y, 1, 2);
           }
         } else drawDecal(ctx, d.type, X, Y, d.r);
       }

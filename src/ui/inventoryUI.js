@@ -203,7 +203,7 @@ export class InventoryUI {
       bar('hunger', SVG.hunger, sv.energy, hungerState(sv.energy), sv.energy < 35 ? 'bad' : '') +
       bar('thirst', SVG.thirst, sv.water, thirstState(sv.water), sv.water < 35 ? 'bad' : '') +
       bar('heat', sv.heat < -0.12 ? SVG.cold : SVG.heat, heatPct, hs.label, sv.heat < -0.3 ? 'cold' : sv.heat > 0.55 ? 'hot' : 'heat') +
-      `<div class="survived">Survived ${fmtTime(sv.alive)}</div>`;
+      `<div class="survived">${this.scene.env ? `${this.scene.env.clockLabel()} · ${Math.round(this.scene.env.airTemp())}°C · ` : ''}${sv.wet >= 0.15 ? (sv.wet < 0.6 ? 'Damp · ' : 'Soaked · ') : ''}Survived ${fmtTime(sv.alive)}</div>`;
   }
 
   // --- Detail / actions -------------------------------------------------------

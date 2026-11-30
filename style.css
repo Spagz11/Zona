@@ -307,3 +307,8 @@ button.ghost { background: transparent; color: var(--muted); border: 1px solid v
 #game canvas { image-rendering: auto; }
 
 .stat-ico.blood { color: #d0402a; }
+
+.stat-ico.rainy { color: #8ab4d8; }
+#btn-light { right: calc(70px + var(--safe-r)) !important; top: calc(10px + var(--safe-t)); width: 42px; height: 42px; }
+#btn-light.on { background: rgba(230, 210, 140, 0.4); border-color: #e8d890; }
+#clock { position: absolute; left: 50%; top: calc(8px + var(--safe-t)); transform: translateX(-50%); font-size: 11px; color: var(--muted); text-shadow: 0 1px 2px #000; pointer-events: none; opacity: 0; transition: opacity 0.6s; }

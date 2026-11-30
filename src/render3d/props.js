@@ -9,7 +9,46 @@ import { TCHUNK } from './terrain.js';
 
 const CAR_COLORS = ['#5d6b5a', '#7a6e52', '#4c5a6e', '#7d4038', '#8a8a82', '#6a5a3e'];
 
+// Army truck: cab plus a canvas-covered cargo bed
+function truckMesh(car, y) {
+  const m = new Mesher();
+  const olive = color('#4a5236'), dark = color('#2e3224'), canvas = color('#5a6040');
+  m.box('grit', -1.1, 0.7, -2.9, 1.1, 1.1, 2.9, dark);
+  m.box('grit', -1.05, 1.1, -2.9, 1.05, 2.3, -1.6, olive);
+  m.box('grit', -0.95, 1.6, -2.93, 0.95, 2.1, -2.9, color('#25313a'));
+  m.box('grit', -1.1, 1.1, -1.5, 1.1, 1.5, 2.9, olive);
+  m.box('plaster', -1.15, 1.5, -1.5, 1.15, 2.7, 2.9, canvas);
+  for (const [wx, wz] of [[-1.05, -2.1], [1.05, -2.1], [-1.05, 1.0], [1.05, 1.0], [-1.05, 2.2], [1.05, 2.2]]) {
+    const mat = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(wx, 0.5, wz);
+    m.setTransform(mat);
+    m.cyl('grit', 0, -0.18, 0, 0.5, 0.18, 0.5, 8, color('#151515'));
+    m.setTransform(null);
+  }
+  const g = m.build();
+  g.position.set(car.x, y, car.y);
+  g.rotation.y = -(car.angle * Math.PI) / 180;
+  return g;
+}
+
+export function sandbagMesh(s, y) {
+  const m = new Mesher();
+  const rand = mulberry32(Math.floor(s.x * 13 + s.z * 7));
+  for (let row = 0; row < 3; row++) {
+    const n = Math.round(s.len / 0.6);
+    for (let i = 0; i < n; i++) {
+      const x = -s.len / 2 + 0.3 + i * (s.len - 0.6) / Math.max(1, n - 1) + (row % 2 ? 0.15 : 0);
+      if (x > s.len / 2 - 0.2) continue;
+      m.blob('grit', x, 0.14 + row * 0.24, (rand() - 0.5) * 0.06, 0.32, 0.14, 0.24, color('#8a7a5a').map((v) => v * (0.85 + rand() * 0.25)), rand, 0.15, 0);
+    }
+  }
+  const g = m.build();
+  g.position.set(s.x, y, s.z);
+  g.rotation.y = -s.angle;
+  return g;
+}
+
 export function carMesh(car, y) {
+  if (car.military) return truckMesh(car, y);
   const m = new Mesher();
   const burnt = car.variant >= CAR_COLORS.length;
   const body = color(burnt ? '#2e2a26' : CAR_COLORS[car.variant]);
@@ -124,8 +163,15 @@ export function chunkProps(world, cx, cy) {
       if (conn & 1) m.box('wood', tx + 0.47, y + ry, ty, tx + 0.53, y + ry + 0.1, ty + 0.5, wood);
     }
   }
-  for (const p of world.props3d) {
-    if (p.x < x0 || p.x >= x0 + TCHUNK || p.y < y0 || p.y >= y0 + TCHUNK) continue;
+  if (!world.props3dBuckets) {
+    world.props3dBuckets = new Map();
+    for (const p of world.props3d) {
+      const k = `${Math.floor(p.x / TCHUNK)},${Math.floor(p.y / TCHUNK)}`;
+      if (!world.props3dBuckets.has(k)) world.props3dBuckets.set(k, []);
+      world.props3dBuckets.get(k).push(p);
+    }
+  }
+  for (const p of world.props3dBuckets.get(`${cx},${cy}`) || []) {
     const r = mulberry32(Math.floor(p.r * 1e6));
     const y = world.heightAt(p.x, p.y);
     const b = world.buildingAt(Math.floor(p.x), Math.floor(p.y));

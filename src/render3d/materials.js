@@ -6,7 +6,7 @@ import * as THREE from '../../lib/three.module.min.js';
 import { makeCanvas } from '../render/art.js';
 import { mulberry32, valueNoise } from '../rng.js';
 
-export const shared = { time: { value: 0 } };
+export const shared = { time: { value: 0 }, wind: { value: 0.5 } };
 
 let anisotropy = 4;
 export function setAnisotropy(a) { anisotropy = a; }
@@ -154,15 +154,17 @@ function fernTex() {
 function addWind(mat, strength, fromY) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.time;
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uWind = shared.wind;
+    sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
       #else
         vec3 ip = vec3(0.0);
       #endif
-      float sway = max(0.0, transformed.y - ${fromY.toFixed(2)}) * ${strength.toFixed(4)};
-      transformed.x += sin(uTime * 1.3 + ip.x * 0.35 + ip.z * 0.2) * sway;
-      transformed.z += cos(uTime * 1.1 + ip.z * 0.35) * sway * 0.7;`);
+      float sway = max(0.0, transformed.y - ${fromY.toFixed(2)}) * ${strength.toFixed(4)} * (0.3 + uWind * 1.7);
+      float gust = 1.0 + 0.5 * sin(uTime * 0.4 + ip.x * 0.02);
+      transformed.x += sin(uTime * (1.0 + uWind) + ip.x * 0.35 + ip.z * 0.2) * sway * gust;
+      transformed.z += cos(uTime * (0.9 + uWind * 0.8) + ip.z * 0.35) * sway * 0.7 * gust;`);
   };
   mat.customProgramCacheKey = () => `wind${strength}${fromY}`;
 }

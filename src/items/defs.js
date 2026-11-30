@@ -42,21 +42,21 @@ const D = [
 
   // ---- Clothing: head ---------------------------------------------------
   { id: 'knit_cap', name: 'Knitted Cap', cat: 'clothing', slot: 'head', size: [2, 2], weight: 100, insulation: 0.35, repair: 'textile', icon: { type: 'hat', color: '#5a3a3a' }, look: '#5a3a3a', desc: 'Warm wool beanie.' },
-  { id: 'ushanka', name: 'Ushanka', cat: 'clothing', slot: 'head', size: [2, 2], weight: 250, insulation: 0.6, repair: 'textile', icon: { type: 'hat', kind: 'ushanka', color: '#3a3a3c', fur: '#6a5a4a' }, look: '#5a4a3a', desc: 'Fur hat with ear flaps. Very warm.' },
-  { id: 'baseball_cap', name: 'Baseball Cap', cat: 'clothing', slot: 'head', size: [2, 2], weight: 80, insulation: 0.1, repair: 'textile', icon: { type: 'hat', kind: 'cap', color: '#2a4a6a' }, look: '#2a4a6a', desc: 'Keeps the sun out of your eyes.' },
+  { id: 'ushanka', name: 'Ushanka', cat: 'clothing', slot: 'head', size: [2, 2], weight: 250, insulation: 0.6, repair: 'textile', waterproof: 0.3, icon: { type: 'hat', kind: 'ushanka', color: '#3a3a3c', fur: '#6a5a4a' }, look: '#5a4a3a', desc: 'Fur hat with ear flaps. Very warm.' },
+  { id: 'baseball_cap', name: 'Baseball Cap', cat: 'clothing', slot: 'head', size: [2, 2], weight: 80, insulation: 0.1, repair: 'textile', waterproof: 0.2, icon: { type: 'hat', kind: 'cap', color: '#2a4a6a' }, look: '#2a4a6a', desc: 'Keeps the sun out of your eyes.' },
 
   // ---- Clothing: torso ----------------------------------------------------
   { id: 'tshirt', name: 'T-Shirt', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 200, insulation: 0.1, cargo: [2, 2], repair: 'textile', icon: { type: 'shirt', color: '#7a7a6a' }, look: '#7a7a6a', desc: 'Thin cotton shirt.' },
   { id: 'striped_shirt', name: 'Telnyashka', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 220, insulation: 0.15, cargo: [2, 2], repair: 'textile', icon: { type: 'shirt', color: '#d8d8d0', stripe: '#2a3a6a' }, look: '#a8a8b0', desc: 'Striped undershirt.' },
-  { id: 'hoodie', name: 'Hoodie', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 500, insulation: 0.35, cargo: [3, 2], repair: 'textile', icon: { type: 'jacket', color: '#4a4a52', hood: true }, look: '#4a4a52', desc: 'Warm cotton hoodie with a front pocket.' },
+  { id: 'hoodie', name: 'Hoodie', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 500, insulation: 0.35, cargo: [3, 2], repair: 'textile', waterproof: 0.1, icon: { type: 'jacket', color: '#4a4a52', hood: true }, look: '#4a4a52', desc: 'Warm cotton hoodie with a front pocket.' },
   { id: 'track_jacket', name: 'Tracksuit Jacket', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 400, insulation: 0.25, cargo: [3, 2], repair: 'textile', icon: { type: 'jacket', color: '#2a3a7a', pockets: true }, look: '#2a3a7a', desc: 'Classic three-stripe style tracksuit top.' },
-  { id: 'raincoat', name: 'Raincoat', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 500, insulation: 0.2, cargo: [3, 3], repair: 'textile', icon: { type: 'jacket', color: '#c8a020', hood: true, pockets: true }, look: '#a88a20', desc: 'Waterproof. Will keep you dry when the weather turns.' },
-  { id: 'quilted_jacket', name: 'Quilted Jacket', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 1200, insulation: 0.65, cargo: [3, 3], repair: 'textile', icon: { type: 'jacket', color: '#3a4030', quilt: true }, look: '#3a4030', desc: 'A padded work jacket (telogreika). Very warm.' },
-  { id: 'police_jacket', name: 'Police Jacket', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 1000, insulation: 0.5, cargo: [3, 3], repair: 'textile', icon: { type: 'jacket', color: '#3a4a5a', pockets: true, badge: '#c8b040' }, look: '#3a4a5a', desc: 'Militsiya patrol jacket.' },
-  { id: 'gorka_jacket', name: 'Gorka Jacket', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 1300, insulation: 0.6, cargo: [4, 3], repair: 'textile', icon: { type: 'jacket', color: '#5a5a3a', hood: true, pockets: true, camo: ['#4a4a2e', '#6a6a44', '#3e3e28'] }, look: '#55553a', desc: 'Military mountain jacket. Warm and roomy.' },
+  { id: 'raincoat', name: 'Raincoat', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 500, insulation: 0.2, cargo: [3, 3], repair: 'textile', waterproof: 1, icon: { type: 'jacket', color: '#c8a020', hood: true, pockets: true }, look: '#a88a20', desc: 'Waterproof. Will keep you dry when the weather turns.' },
+  { id: 'quilted_jacket', name: 'Quilted Jacket', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 1200, insulation: 0.65, cargo: [3, 3], repair: 'textile', waterproof: 0.2, icon: { type: 'jacket', color: '#3a4030', quilt: true }, look: '#3a4030', desc: 'A padded work jacket (telogreika). Very warm.' },
+  { id: 'police_jacket', name: 'Police Jacket', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 1000, insulation: 0.5, cargo: [3, 3], repair: 'textile', waterproof: 0.4, icon: { type: 'jacket', color: '#3a4a5a', pockets: true, badge: '#c8b040' }, look: '#3a4a5a', desc: 'Militsiya patrol jacket.' },
+  { id: 'gorka_jacket', name: 'Gorka Jacket', cat: 'clothing', slot: 'torso', size: [3, 3], weight: 1300, insulation: 0.6, cargo: [4, 3], repair: 'textile', waterproof: 0.6, icon: { type: 'jacket', color: '#5a5a3a', hood: true, pockets: true, camo: ['#4a4a2e', '#6a6a44', '#3e3e28'] }, look: '#55553a', desc: 'Military mountain jacket. Warm and roomy.' },
 
   // ---- Clothing: vest -------------------------------------------------
-  { id: 'hunting_vest', name: 'Hunting Vest', cat: 'clothing', slot: 'vest', size: [3, 3], weight: 600, insulation: 0.1, cargo: [3, 2], repair: 'textile', icon: { type: 'vest', color: '#5a5a3a', trim: '#c86a20' }, look: '#5a5a3a', desc: 'Lots of pockets.' },
+  { id: 'hunting_vest', name: 'Hunting Vest', cat: 'clothing', slot: 'vest', size: [3, 3], weight: 600, insulation: 0.1, cargo: [3, 2], repair: 'textile', waterproof: 0.2, icon: { type: 'vest', color: '#5a5a3a', trim: '#c86a20' }, look: '#5a5a3a', desc: 'Lots of pockets.' },
 
   // ---- Clothing: back ---------------------------------------------------
   { id: 'school_bag', name: 'School Backpack', cat: 'clothing', slot: 'back', size: [4, 4], weight: 500, cargo: [4, 3], repair: 'textile', icon: { type: 'backpack', color: '#3a6a5a' }, look: '#3a6a5a', desc: 'Small kids\' backpack.' },
@@ -71,21 +71,21 @@ const D = [
   // ---- Clothing: legs -------------------------------------------------
   { id: 'jeans', name: 'Jeans', cat: 'clothing', slot: 'legs', size: [3, 3], weight: 600, insulation: 0.2, cargo: [2, 2], repair: 'textile', icon: { type: 'pants', color: '#3a4a6a' }, look: '#3a4a6a', desc: 'Faded blue jeans.' },
   { id: 'track_pants', name: 'Track Pants', cat: 'clothing', slot: 'legs', size: [3, 3], weight: 350, insulation: 0.15, cargo: [2, 2], repair: 'textile', icon: { type: 'pants', color: '#2a2a3a', stripe: '#d8d8d0' }, look: '#2a2a3a', desc: 'Tracksuit bottoms.' },
-  { id: 'cargo_pants', name: 'Cargo Pants', cat: 'clothing', slot: 'legs', size: [3, 3], weight: 700, insulation: 0.3, cargo: [3, 2], repair: 'textile', icon: { type: 'pants', color: '#5a5040', pockets: true }, look: '#5a5040', desc: 'Work trousers with big pockets.' },
-  { id: 'gorka_pants', name: 'Gorka Pants', cat: 'clothing', slot: 'legs', size: [3, 3], weight: 800, insulation: 0.45, cargo: [3, 2], repair: 'textile', icon: { type: 'pants', color: '#5a5a3a', pockets: true, camo: ['#4a4a2e', '#6a6a44'] }, look: '#55553a', desc: 'Military mountain trousers.' },
+  { id: 'cargo_pants', name: 'Cargo Pants', cat: 'clothing', slot: 'legs', size: [3, 3], weight: 700, insulation: 0.3, cargo: [3, 2], repair: 'textile', waterproof: 0.2, icon: { type: 'pants', color: '#5a5040', pockets: true }, look: '#5a5040', desc: 'Work trousers with big pockets.' },
+  { id: 'gorka_pants', name: 'Gorka Pants', cat: 'clothing', slot: 'legs', size: [3, 3], weight: 800, insulation: 0.45, cargo: [3, 2], repair: 'textile', waterproof: 0.5, icon: { type: 'pants', color: '#5a5a3a', pockets: true, camo: ['#4a4a2e', '#6a6a44'] }, look: '#55553a', desc: 'Military mountain trousers.' },
 
   // ---- Clothing: feet ---------------------------------------------------
   { id: 'sneakers', name: 'Sneakers', cat: 'clothing', slot: 'feet', size: [2, 2], weight: 600, insulation: 0.1, repair: 'textile', icon: { type: 'boots', color: '#c8c8c0', sole: '#5a5a5a' }, look: '#c8c8c0', desc: 'Quiet but not warm.' },
-  { id: 'rubber_boots', name: 'Rubber Boots', cat: 'clothing', slot: 'feet', size: [2, 3], weight: 1200, insulation: 0.25, repair: 'general', icon: { type: 'boots', color: '#2a3a2a' }, look: '#2a3a2a', desc: 'Wellies. Waterproof.' },
-  { id: 'work_boots', name: 'Work Boots', cat: 'clothing', slot: 'feet', size: [2, 2], weight: 1300, insulation: 0.35, repair: 'leather', icon: { type: 'boots', color: '#6a4a2a', laces: '#c8b070' }, look: '#4a3420', desc: 'Sturdy leather boots.' },
-  { id: 'military_boots', name: 'Military Boots', cat: 'clothing', slot: 'feet', size: [2, 2], weight: 1500, insulation: 0.45, repair: 'leather', icon: { type: 'boots', color: '#2a2622', laces: '#3a3a36' }, look: '#1e1c1a', desc: 'Combat boots. Warm and tough.' },
+  { id: 'rubber_boots', name: 'Rubber Boots', cat: 'clothing', slot: 'feet', size: [2, 3], weight: 1200, insulation: 0.25, repair: 'general', waterproof: 1, icon: { type: 'boots', color: '#2a3a2a' }, look: '#2a3a2a', desc: 'Wellies. Waterproof.' },
+  { id: 'work_boots', name: 'Work Boots', cat: 'clothing', slot: 'feet', size: [2, 2], weight: 1300, insulation: 0.35, repair: 'leather', waterproof: 0.5, icon: { type: 'boots', color: '#6a4a2a', laces: '#c8b070' }, look: '#4a3420', desc: 'Sturdy leather boots.' },
+  { id: 'military_boots', name: 'Military Boots', cat: 'clothing', slot: 'feet', size: [2, 2], weight: 1500, insulation: 0.45, repair: 'leather', waterproof: 0.7, icon: { type: 'boots', color: '#2a2622', laces: '#3a3a36' }, look: '#1e1c1a', desc: 'Combat boots. Warm and tough.' },
 
   // ---- Tools ------------------------------------------------------------
   { id: 'can_opener', name: 'Can Opener', cat: 'tool', size: [1, 1], weight: 100, opener: 'clean', icon: { type: 'opener' }, desc: 'Opens cans without spilling a drop.' },
   { id: 'kitchen_knife', name: 'Kitchen Knife', cat: 'melee', size: [1, 2], weight: 200, opener: 'knife', repair: 'blade', melee: { dmg: 28, range: 1.5, rate: 0.45 }, icon: { type: 'blade', handle: '#2a2a2a' }, desc: 'Opens cans. Will make a weapon in a pinch.' },
   { id: 'hunting_knife', name: 'Hunting Knife', cat: 'melee', size: [1, 2], weight: 300, opener: 'knife', repair: 'blade', melee: { dmg: 36, range: 1.5, rate: 0.45 }, icon: { type: 'blade', handle: '#6a4a2a', handleLen: 9 }, desc: 'A proper fixed-blade knife.' },
   { id: 'screwdriver', name: 'Screwdriver', cat: 'tool', size: [1, 2], weight: 150, opener: 'rough', repair: 'general', melee: { dmg: 22, range: 1.4, rate: 0.45 }, icon: { type: 'screwdriver' }, desc: 'Can pry open a can, messily.' },
-  { id: 'flashlight', name: 'Flashlight', cat: 'tool', size: [1, 2], weight: 300, repair: 'general', icon: { type: 'flashlight' }, desc: 'You will need this at night.' },
+  { id: 'flashlight', name: 'Flashlight', cat: 'tool', size: [1, 2], weight: 300, repair: 'general', battery: true, icon: { type: 'flashlight' }, desc: 'You will need this at night. Hold it and tap the light button.' },
   { id: 'battery', name: '9V Battery', cat: 'tool', size: [1, 1], weight: 50, icon: { type: 'battery' }, desc: 'Powers flashlights.' },
   { id: 'matches', name: 'Matches', cat: 'tool', size: [1, 1], weight: 20, icon: { type: 'matches' }, desc: 'For starting fires.' },
 
@@ -141,9 +141,9 @@ const D = [
   { id: 'ak_suppressor', name: 'AK Suppressor', cat: 'attachment', size: [2, 1], weight: 500, att: { slot: 'muzzle', mount: 'muzzle_ak', noise: 0.3 }, icon: { type: 'optic', len: 0.85, tube: true, big: true }, desc: 'Suppressor for the AKM.' },
   { id: 'ak_compensator', name: 'AK Compensator', cat: 'attachment', size: [1, 1], weight: 150, att: { slot: 'muzzle', mount: 'muzzle_ak', recoil: 0.65 }, icon: { type: 'optic', len: 0.7, tube: true, thin: true }, desc: 'Reduces AKM recoil.' },
   { id: 'm4_suppressor', name: 'M4 Suppressor', cat: 'attachment', size: [2, 1], weight: 450, att: { slot: 'muzzle', mount: 'muzzle_m4', noise: 0.3 }, icon: { type: 'optic', len: 0.85, tube: true, big: true }, desc: 'Suppressor for the M4.' },
-  { id: 'weapon_light', name: 'Weapon Flashlight', cat: 'attachment', size: [1, 1], weight: 150, att: { slot: 'light', mount: 'light' }, icon: { type: 'flashlight' }, desc: 'Rail light for pistols and rifles. Useful once night falls.' },
+  { id: 'weapon_light', name: 'Weapon Flashlight', cat: 'attachment', size: [1, 1], weight: 150, att: { slot: 'light', mount: 'light' }, battery: true, icon: { type: 'flashlight' }, desc: 'Rail light for pistols and rifles. Useful once night falls.' },
   { id: 'gun_kit', name: 'Weapon Cleaning Kit', cat: 'repair', size: [2, 1], weight: 300, kit: 'gun', uses: 4, icon: { type: 'pouch', color: '#3a4a3a', mark: '#c8b070' }, desc: 'Repairs firearms.' },
-  { id: 'military_helmet', name: 'Military Helmet', cat: 'clothing', slot: 'head', size: [3, 2], weight: 1400, insulation: 0.1, armor: 0.5, repair: 'general', icon: { type: 'hat', kind: 'cap', color: '#4a5236' }, look: '#4a5236', desc: 'Steel helmet. Protects your head.' },
+  { id: 'military_helmet', name: 'Military Helmet', cat: 'clothing', slot: 'head', size: [3, 2], weight: 1400, insulation: 0.1, armor: 0.5, repair: 'general', waterproof: 0.5, icon: { type: 'hat', kind: 'cap', color: '#4a5236' }, look: '#4a5236', desc: 'Steel helmet. Protects your head.' },
 ];
 
 export const ITEMS = Object.fromEntries(D.map((d) => [d.id, d]));

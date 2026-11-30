@@ -87,9 +87,10 @@ export function dressBuilding(w, b, rand) {
   }
 }
 
-function dressOutdoors(w, rand) {
+export function dressOutdoors(w, rand, skip = null) {
   // Litter along roads, weeds through cracks, puddles
   for (let y = 0; y < w.height; y++) for (let x = 0; x < w.width; x++) {
+    if (skip && x >= skip.x0 && x < skip.x1 && y >= skip.y0 && y < skip.y1) continue;
     const k = w.idx(x, y);
     const g = w.ground[k];
     if (w.struct[k] || w.building[k]) continue;
@@ -118,5 +119,5 @@ function dressOutdoors(w, rand) {
     }
   }
   // Oil under wrecked cars
-  for (const c of w.cars) w.decals.push({ type: 'oil', x: c.x + (rand() - 0.5) * 10, y: c.y + (rand() - 0.5) * 16, r: rand() });
+  for (const c of w.cars) if (!skip || !(c.x >= skip.x0 && c.x < skip.x1 && c.y >= skip.y0 && c.y < skip.y1)) w.decals.push({ type: 'oil', x: c.x + (rand() - 0.5) * 10, y: c.y + (rand() - 0.5) * 16, r: rand() });
 }

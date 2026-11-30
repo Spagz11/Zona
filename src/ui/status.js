@@ -9,6 +9,7 @@ const MESSAGES = {
   thirst: { Thirsty: 'I\'m thirsty', Dehydrated: 'I\'m dehydrated', 'Not thirsty': 'Thirst quenched', Hydrated: 'Fully hydrated' },
   heat: { freezing: 'I\'m freezing', cold: 'I\'m cold', cool: 'I\'m getting chilly', normal: 'I feel comfortable', warm: 'I\'m warm', hot: 'I\'m overheating' },
   health: { 'Badly hurt': 'I\'m badly hurt', Hurt: 'I\'m hurt', Bruised: 'I\'m feeling a bit better', Healthy: 'I feel healthy' },
+  wet: { Dry: 'I\'m dry again', Damp: 'I\'m getting wet', Soaked: 'I\'m soaked through' },
   bleed: { Bleeding: 'I\'m bleeding! Bandage it', 'Not bleeding': 'The bleeding has stopped' },
 };
 
@@ -16,11 +17,12 @@ export class StatusHUD {
   constructor() {
     this.root = document.getElementById('status');
     this.el = {};
-    for (const k of ['health', 'hunger', 'thirst', 'heat', 'bleed']) {
+    for (const k of ['health', 'hunger', 'thirst', 'heat', 'bleed', 'wet']) {
       const d = document.createElement('div');
       d.className = 'stat-ico';
-      d.innerHTML = `${SVG[k === 'bleed' ? 'thirst' : k]}<span></span>`;
+      d.innerHTML = `${SVG[k === 'bleed' || k === 'wet' ? 'thirst' : k]}<span></span>`;
       if (k === 'bleed') d.classList.add('blood');
+      if (k === 'wet') d.classList.add('rainy');
       this.root.appendChild(d);
       this.el[k] = { d, t: null };
     }
@@ -45,6 +47,7 @@ export class StatusHUD {
       const msg = MESSAGES[ev.stat]?.[val];
       let tone = null;
       if (ev.stat === 'heat') { tone = sv.heat < -0.12 ? 'cold' : sv.heat > 0.28 ? 'hot' : 'good'; this.setHeatIcon(sv); }
+      else if (ev.stat === 'wet') tone = val === 'Dry' ? 'good' : 'cold';
       else tone = /Starving|Dehydrated|Hungry|Thirsty|hurt|^Bleeding/i.test(val) ? 'bad' : 'good';
       this.flash(ev.stat, msg, tone);
     }

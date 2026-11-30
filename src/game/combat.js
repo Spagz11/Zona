@@ -57,9 +57,15 @@ export class Combat {
     const g = gun.def.gun;
     if (g.mag) {
       const mag = G2.bestMag(inv.eq, gun);
-      if (!mag || mag.qty === 0 && (!gun.mag || gun.mag.qty === 0)) { this.game.controls.toast(mag ? 'Your magazines are empty' : 'No magazine for this weapon'); return; }
-      this.reload = { t: 0, dur: 2.1, done: () => inv.insertMag(gun, mag) };
-      sfx.clicks(2, 0.5, 1800);
+      const hasAmmo = G2.ammoStacks(inv.eq, g.caliber).length > 0;
+      if (mag && mag.qty > 0) {
+        this.reload = { t: 0, dur: 2.1, done: () => inv.insertMag(gun, mag) };
+        sfx.clicks(2, 0.5, 1800);
+      } else if (hasAmmo && !gun.chamber && (!gun.mag || gun.mag.qty === 0)) {
+        // no loaded magazine: chamber a single round by hand
+        this.reload = { t: 0, dur: 0.9, done: () => { inv.chamberRound(gun); this.game.controls.toast('Round chambered', 900); } };
+        sfx.clicks(2, 0.3, 1500);
+      } else { this.game.controls.toast(gun.chamber ? 'Already chambered' : mag ? 'Your magazines are empty' : `No magazine or ${g.caliber} ammo`); return; }
     } else {
       if (gun.loaded >= g.internal) return;
       if (!G2.ammoStacks(inv.eq, g.caliber).length) { this.game.controls.toast(`No ${g.caliber} ammo`); return; }
@@ -157,7 +163,8 @@ export class Combat {
     this.vm = buildViewmodel(item, look);
     this.vmRoot.add(this.vm.group);
     this.vmKey = key;
-    this.reload = null;
+    if (this.vmItem !== item) this.reload = null;
+    this.vmItem = item;
   }
 
   poseViewmodel(dt) {
@@ -366,7 +373,7 @@ export class Combat {
     if (gun) {
       const cap = G2.capacity(gun);
       const r = G2.rounds(gun);
-      const label = gun.def.gun.mag && !gun.mag ? 'no mag' : `${r} / ${cap}`;
+      const label = gun.def.gun.mag && !gun.mag ? (gun.chamber ? '1 chambered' : 'no mag') : `${r} / ${cap}`;
       const text = `${gun.name} · ${label}${this.reload ? ' · reloading' : ''}`;
       if (ammo.textContent !== text) ammo.textContent = text;
     } else {

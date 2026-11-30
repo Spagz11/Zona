@@ -160,7 +160,7 @@ class Zombie {
       this.mgr.game.inv.dropAt(it, this.x, this.y);
     }
     this.zone.alive--;
-    this.zone.respawnAt.push(performance.now() + 4 * 60 * 1000);
+    this.zone.respawnAt.push(performance.now() + 5 * 60 * 1000);
   }
 
   update(dt, player, game) {
@@ -316,6 +316,8 @@ class Zombie {
     if (game.controls.crouch) range *= 0.5;
     const inside = game.world.buildingAt(Math.floor(player.x), Math.floor(player.y)) >= 0;
     if (inside) range *= 0.6;
+    // darkness and fog hide you, unless your torch gives you away
+    if (game.env) { if (!game.lightOn) range *= 0.35 + 0.65 * game.env.daylight(); range *= 0.5 + 0.5 * game.env.visibility; }
     if (dist > range) return false;
     if (dist < 2.2) return true; // too close not to notice
     const fx = Math.cos(this.angle), fz = Math.sin(this.angle);
@@ -333,14 +335,24 @@ export class Infected {
     this.list = [];
     const w = game.world;
     const tc = w.buildings.find((b) => b.name === 'shop');
+    const S = Object.fromEntries((w.settlements || []).map((s) => [s.name, s]));
+    const mid = (s) => ({ x: (s.x0 + s.x1) / 2, z: (s.y0 + s.y1) / 2, r: Math.max(s.x1 - s.x0, s.y1 - s.y0) / 2 });
+    const extra = [];
+    if (S.north) extra.push({ ...mid(S.north), count: 9, kind: 'civilian' });
+    if (S.east) extra.push({ ...mid(S.east), count: 11, kind: 'civilian' }, { ...mid(S.east), r: 20, count: 2, kind: 'police' });
+    if (S.hamlet) extra.push({ ...mid(S.hamlet), count: 5, kind: 'civilian' });
+    if (S.base) extra.push({ ...mid(S.base), count: 14, kind: 'military' });
     this.zones = [
+      ...extra,
       { x: tc.x + 4, z: tc.y + 8, r: 45, count: 12, kind: 'civilian' },
       { x: tc.x - 40, z: tc.y + 20, r: 30, count: 5, kind: 'civilian' },
       { x: w.buildings.find((b) => b.name === 'policePost').x + 6, z: w.buildings.find((b) => b.name === 'policePost').y + 3, r: 10, count: 3, kind: 'police' },
       { x: w.camp.x, z: w.camp.y, r: 14, count: 7, kind: 'military' },
       ...w.buildings.filter((b) => b.name === 'shack').map((b) => ({ x: b.x + 2, z: b.y + 2, r: 10, count: 2, kind: 'civilian' })),
-      { x: w.width * 0.25, z: w.height * 0.3, r: 70, count: 4, kind: 'civilian' },
-      { x: w.width * 0.75, z: w.height * 0.75, r: 70, count: 4, kind: 'civilian' },
+      { x: w.width * 0.2, z: w.height * 0.25, r: 90, count: 4, kind: 'civilian' },
+      { x: w.width * 0.8, z: w.height * 0.8, r: 90, count: 4, kind: 'civilian' },
+      { x: w.width * 0.2, z: w.height * 0.8, r: 90, count: 4, kind: 'civilian' },
+      { x: w.width * 0.55, z: w.height * 0.2, r: 90, count: 3, kind: 'civilian' },
     ];
     for (const z of this.zones) { z.alive = 0; z.respawnAt = []; }
     this.spawnT = 0;

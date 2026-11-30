@@ -19,10 +19,12 @@ export class Item {
     else if (def.liquid) this.qty = def.liquid.capacity;
     else if (def.kit) this.qty = def.uses;
     else if (def.mag) this.qty = 0;
+    else if (def.battery) this.qty = 100;
     if (def.gun) {
       this.att = {};                      // attachments by slot: optic, muzzle, light
       this.mag = null;                    // attached magazine (magazine-fed guns)
       this.loaded = opts.loaded || 0;     // rounds in an internal magazine
+      this.chamber = opts.chamber || 0;   // a single round loaded by hand
     }
     if (def.liquid) this.contents = opts.contents || (this.qty > 0 ? def.liquid.contents : null);
     this.cargo = def.cargo ? new Cargo(def.cargo[0], def.cargo[1]) : null;
@@ -39,6 +41,7 @@ export class Item {
     if (this.cargo && this.cargo.items.length) o.cargo = this.cargo.items.map((e) => ({ x: e.x, y: e.y, item: e.item.toJSON() }));
     if (this.def.gun) {
       if (this.loaded) o.loaded = this.loaded;
+      if (this.chamber) o.chamber = this.chamber;
       if (this.mag) o.mag = this.mag.toJSON();
       const att = {};
       for (const [k, v] of Object.entries(this.att)) if (v) att[k] = v.toJSON();
@@ -166,6 +169,14 @@ export class Equipment {
       if (it && it.def.insulation) total += it.def.insulation * (it.cond <= 0 ? 0.2 : 0.5 + 0.5 * (it.cond / 100));
     }
     return total;
+  }
+
+  // 0..1 how well your clothes keep the rain out
+  waterproof() {
+    const W = { torso: 0.55, legs: 0.2, feet: 0.1, head: 0.1, vest: 0.05 };
+    let w = 0;
+    for (const [slot, f] of Object.entries(W)) { const it = this.slots[slot]; if (it && it.def.waterproof) w += f * it.def.waterproof * (it.cond > 0 ? 1 : 0.3); }
+    return Math.min(0.95, w);
   }
 
   weight() {

@@ -12,11 +12,14 @@ export function capacity(gun) {
 
 export function rounds(gun) {
   if (!isGun(gun)) return 0;
-  return gun.def.gun.internal ? gun.loaded : gun.mag ? gun.mag.qty : 0;
+  return gun.def.gun.internal ? gun.loaded : (gun.mag ? gun.mag.qty : 0) + (gun.chamber || 0);
 }
 
+// A round in the chamber fires first; magazine-fed guns can be fired one
+// round at a time with no magazine by chambering loose ammo.
 export function takeRound(gun) {
   if (gun.def.gun.internal) { if (gun.loaded > 0) { gun.loaded--; return true; } return false; }
+  if (gun.chamber > 0) { gun.chamber--; return true; }
   if (gun.mag && gun.mag.qty > 0) { gun.mag.qty--; return true; }
   return false;
 }

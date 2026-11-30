@@ -1,54 +1,77 @@
-// The playable region for the first-person build: rolling hills and mixed
-// forest with the test village in the middle, plus hunting stands, lone
-// shacks and forest tracks out in the woods. 1 tile = 1 metre.
+// The playable map: a 1 km x 1 km stretch of post-Soviet countryside.
+// Rolling hills and mixed forest, two roads, the original village, two more
+// villages, a farming hamlet, a military base and a roadside checkpoint,
+// hunters' shacks and hunting stands out in the woods. 1 tile = 1 metre.
 
 import { World } from './world.js';
 import { G, NATURAL } from './tiles.js';
+import { TEMPLATES } from './templates.js';
 import { TILE, WORLD_SEED } from '../config.js';
 import { fbm, hash2, mulberry32 } from '../rng.js';
 import { buildTestTown } from './testTown.js';
-import { dressBuilding } from './dressing.js';
+import { dressBuilding, dressOutdoors } from './dressing.js';
 import { markBuildingRects } from './beams.js';
 
-export const REGION = 384;
-const OX = 128, OY = 140;          // where the village sits in the region
-const ROAD_Y = OY + 47.5;          // centre line of the main road (metres)
+export const REGION = 1024;
+const OX = 448, OY = 472;            // where the original village sits
+const ROAD_Y = OY + 47.5;            // east-west main road (centre line)
+const ROAD_X = 300.5;                // north-south road (centre line)
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const FLAT = new Set(['paper', 'papers', 'can', 'bottle', 'bag', 'leaves', 'puddle', 'oil', 'glass', 'clothes', 'plates', 'blood', 'rubble', 'dirt', 'books', 'casings', 'weeds', 'dash']);
 
 export function buildRegion() {
   const seed = WORLD_SEED;
   const N = REGION;
   const w = new World(N, N);
-  w.rects = new Map();   // tile index -> extra colliders [{x0,y0,x1,y1}]
-  w.trees = []; w.rocks = []; w.logs = []; w.stumps = []; w.stands = []; w.props3d = [];
+  w.rects = new Map();
+  w.trees = []; w.rocks = []; w.logs = []; w.stumps = []; w.stands = []; w.props3d = []; w.sandbags = [];
+  w.roadY = ROAD_Y; w.roadX = ROAD_X;
+  const rand = mulberry32(seed + 303);
 
-  // ---- Village -----------------------------------------------------------
-  const town = buildTestTown({ nature: false });
-  const tcx = OX + town.width / 2, tcy = OY + town.height / 2;
-
-  // ---- Terrain height ----------------------------------------------------
-  const base = (x, z) => 26 * fbm(x / 170, z / 170, seed + 11, 4) + 5 * fbm(x / 34, z / 34, seed + 12, 2);
-  const townH = base(tcx, tcy);
-  const roadProfile = new Float32Array(N + 1);
-  for (let x = 0; x <= N; x++) {
-    let s = 0, n = 0;
-    for (let k = -24; k <= 24; k += 4) { s += base(x + k, ROAD_Y); n++; }
-    roadProfile[x] = s / n;
-  }
-  const distTown = (x, z) => {
-    const dx = Math.max(OX + 4 - x, 0, x - (OX + town.width - 4));
-    const dz = Math.max(OY + 4 - z, 0, z - (OY + town.height - 4));
-    return Math.hypot(dx, dz);
+  // Decals from the dressing code are in 2D pixels; convert to metres
+  const addDecal = (d) => {
+    const o = { ...d, x: d.x / TILE, y: d.y / TILE };
+    if (d.len) o.len = d.len / TILE;
+    if (FLAT.has(d.type)) { if (d.type !== 'oil') w.decals.push(o); } else w.props3d.push(o);
   };
+  const dress = (b) => {
+    const saved = w.decals; w.decals = [];
+    const tv0 = w.tvs.length;
+    dressBuilding(w, b, mulberry32(seed + 900 + b.id * 7));
+    for (let i = tv0; i < w.tvs.length; i++) { w.tvs[i].x /= TILE; w.tvs[i].y /= TILE; }
+    const out = w.decals; w.decals = saved;
+    out.forEach(addDecal);
+    for (const d of w.doors.values()) if (d.building === b.id && d.startOpen) d.open = true;
+  };
+
+  // ---- Settlements (planned first so terrain and forest can make room) ------
+  const town = buildTestTown({ nature: false });
+  const settlements = [
+    { name: 'town', x0: OX, y0: OY, x1: OX + town.width, y1: OY + town.height },
+    { name: 'north', x0: ROAD_X - 32, y0: 150, x1: ROAD_X + 32, y1: 330, road: 'v', n: 10 },
+    { name: 'east', x0: 770, y0: ROAD_Y - 32, x1: 950, y1: ROAD_Y + 32, road: 'h', n: 12, shop: true },
+    { name: 'hamlet', x0: 600, y0: 700, x1: 680, y1: 800, road: 'v2', n: 6, farm: true },
+    { name: 'base', x0: 700, y0: 150, x1: 840, y1: 260 },
+    { name: 'checkpoint', x0: OX + 186, y0: ROAD_Y - 24, x1: OX + 222, y1: ROAD_Y + 6 },
+  ];
+  const HAMLET_X = 640.5;
+  const distRect = (s, x, z) => Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.y0 - z, 0, z - s.y1));
+
+  // ---- Terrain height ------------------------------------------------------
+  const base = (x, z) => 34 * fbm(x / 230, z / 230, seed + 11, 4) + 6 * fbm(x / 40, z / 40, seed + 12, 2);
+  for (const s of settlements) s.h = base((s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2);
+  const profile = (fn) => { const a = new Float32Array(N + 1); for (let i = 0; i <= N; i++) { let t = 0, n = 0; for (let k = -24; k <= 24; k += 4) { t += fn(i + k); n++; } a[i] = t / n; } return a; };
+  const roadH = profile((x) => base(x, ROAD_Y));
+  const roadVH = profile((z) => base(ROAD_X, z));
+  const hamletH = profile((z) => base(HAMLET_X, z));
   const H = new Float32Array((N + 1) * (N + 1));
   for (let z = 0; z <= N; z++) for (let x = 0; x <= N; x++) {
     let h = base(x, z);
-    const rw = 1 - smooth(4, 16, Math.abs(z - ROAD_Y));
-    const rx = Math.min(N, Math.max(0, x));
-    h += (roadProfile[rx] - h) * rw;
-    const tw = 1 - smooth(0, 30, distTown(x, z));
-    h += (townH - h) * tw;
+    h += (roadVH[z] - h) * (1 - smooth(4, 16, Math.abs(x - ROAD_X)));
+    if (z > ROAD_Y && z < 800) h += (hamletH[z] - h) * (1 - smooth(3, 12, Math.abs(x - HAMLET_X)));
+    h += (roadH[x] - h) * (1 - smooth(4, 16, Math.abs(z - ROAD_Y)));
+    for (const s of settlements) { const wgt = 1 - smooth(0, 30, distRect(s, x, z)); if (wgt > 0) h += (s.h - h) * wgt; }
     H[z * (N + 1) + x] = h;
   }
   w.heights = H;
@@ -58,23 +81,22 @@ export function buildRegion() {
     const a = H[iz * (N + 1) + ix], b = H[iz * (N + 1) + ix + 1], c = H[(iz + 1) * (N + 1) + ix], d = H[(iz + 1) * (N + 1) + ix + 1];
     return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
   };
-  w.townHeight = townH;
+  w.townHeight = settlements[0].h;
 
-  // ---- Forest density (continuous, used for blending and tree placement) --
-  const townEll = (x, z) => Math.hypot((x - tcx) / 66, (z - tcy) / 46);
+  // ---- Forest density ------------------------------------------------------
   w.forestField = (x, z) => {
-    const macro = fbm(x / 90, z / 90, seed + 21, 3);      // forest vs open meadow
-    const clear = fbm(x / 22, z / 22, seed + 22, 2);      // little clearings
+    const macro = fbm(x / 110, z / 110, seed + 21, 3);
+    const clear = fbm(x / 22, z / 22, seed + 22, 2);
     let f = smooth(0.36, 0.46, macro) * (1 - smooth(0.66, 0.72, clear));
-    f *= smooth(0.95, 1.25, townEll(x, z) + (fbm(x / 9, z / 9, seed, 2) - 0.5) * 0.3);
+    const jitter = (fbm(x / 9, z / 9, seed, 2) - 0.5) * 10;
+    for (const s of settlements) { const d = distRect(s, x, z) + jitter; if (d < 30) f *= smooth(4, 26, d); }
     f *= smooth(5, 9, Math.abs(z - ROAD_Y));
+    f *= smooth(5, 9, Math.abs(x - ROAD_X));
     return f;
   };
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    w.setGround(x, y, w.forestField(x + 0.5, y + 0.5) >= 0.5 ? G.FOREST : G.GRASS);
-  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) w.setGround(x, y, w.forestField(x + 0.5, y + 0.5) >= 0.5 ? G.FOREST : G.GRASS);
 
-  // ---- Copy the village in ------------------------------------------------
+  // ---- Copy the original village in ---------------------------------------
   for (let y = 0; y < town.height; y++) for (let x = 0; x < town.width; x++) {
     const s = town.idx(x, y), d = w.idx(x + OX, y + OY);
     if (!NATURAL.has(town.ground[s])) w.ground[d] = town.ground[s];
@@ -92,28 +114,28 @@ export function buildRegion() {
   for (const p of town.props) { p.tx += OX; p.ty += OY; w.props.push(p); }
   w.wires = town.wires;
   for (const t of town.tvs) w.tvs.push({ x: t.x / TILE + OX, y: t.y / TILE + OY });
-  const FLAT = new Set(['paper', 'papers', 'can', 'bottle', 'bag', 'leaves', 'puddle', 'oil', 'glass', 'clothes', 'plates', 'blood', 'rubble', 'dirt', 'books', 'casings', 'weeds', 'dash']);
-  for (const d of town.decals) {
-    const o = { ...d, x: d.x / TILE + OX, y: d.y / TILE + OY };
-    if (d.len) o.len = d.len / TILE;
-    if (FLAT.has(d.type)) w.decals.push(o);
-    else w.props3d.push(o);   // trash bags, tires, boxes, planks, firewood, tall grass...
-  }
-  // the village's poles are thin: collide with a post, not the whole tile
+  for (const d of town.decals) addDecal({ ...d, x: d.x + OX * TILE, y: d.y + OY * TILE });
   for (const p of w.props) if (p.type === 'pole') { w.blocked[w.idx(p.tx, p.ty)] = 0; addRect(w, p.tx + 0.38, p.ty + 0.38, p.tx + 0.62, p.ty + 0.62); }
+  w.tvs.length = 0; // re-collected below for every building
+  w.tvs.push(...town.tvs.map((t) => ({ x: t.x / TILE + OX, y: t.y / TILE + OY })));
 
-  // ---- Main road continues through the whole region -------------------
+  // ---- Roads ----------------------------------------------------------------
   for (let x = 0; x < N; x++) {
     if (x >= OX && x < OX + town.width) continue;
     const y0 = Math.floor(ROAD_Y) - 2;
     w.setGround(x, y0 - 1, G.GRAVEL);
     for (let k = 0; k < 4; k++) w.setGround(x, y0 + k, G.ASPHALT);
     w.setGround(x, y0 + 4, G.GRAVEL);
-    if (x % 3 === 1) w.decals.push({ type: 'dash', x: x, y: ROAD_Y - 0.06, len: 22 / TILE });
+    if (x % 3 === 1 && Math.abs(x - ROAD_X) > 4) w.decals.push({ type: 'dash', x, y: ROAD_Y - 0.06, len: 22 / TILE });
   }
-
-  // ---- Forest tracks to remote spots ---------------------------------------
-  const rand = mulberry32(seed + 303);
+  for (let y = 0; y < N; y++) {
+    if (Math.abs(y - ROAD_Y) < 4) continue;
+    const x0 = Math.floor(ROAD_X) - 2;
+    w.setGround(x0 - 1, y, G.GRAVEL);
+    for (let k = 0; k < 4; k++) w.setGround(x0 + k, y, G.ASPHALT);
+    w.setGround(x0 + 4, y, G.GRAVEL);
+    if (y % 3 === 1) w.decals.push({ type: 'dash', x: ROAD_X - 0.06, y, len: 22 / TILE, vert: true });
+  }
   const track = (pts, width = 2) => {
     for (let i = 0; i < pts.length - 1; i++) {
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
@@ -129,88 +151,104 @@ export function buildRegion() {
       }
     }
   };
-  // north from the farm to a shack
+  // hamlet lane and base access road
+  track([[HAMLET_X, ROAD_Y + 3], [HAMLET_X, 800]], 3);
+  track([[ROAD_X + 3, 205], [500, 210], [700, 205]], 3);
+  // the original village's tracks
   track([[OX + 71, OY + 12], [OX + 64, OY - 30], [OX + 80, OY - 70], [OX + 70, OY - 104]]);
-  // south-west from the lane to another shack
   track([[OX + 39, OY + 84], [OX + 20, OY + 120], [OX - 40, OY + 150], [OX - 70, OY + 186]]);
-  // east logging track
-  track([[OX + 125, OY + 44], [OX + 170, OY + 20], [OX + 220, OY - 10]]);
 
-  const shacks = [[OX + 68, OY - 112], [OX - 76, OY + 188], [OX + 222, OY - 20]];
-  for (let i = 0; i < shacks.length; i++) {
-    const [x, y] = shacks[i];
-    clearArea(w, x - 3, y - 3, 11, 11);
-    const b = w.stampBuilding('shack', x, y, { seed: 20 + i });
-    dressBuilding(w, b, mulberry32(seed + 900 + i));
-    for (const d of w.doors.values()) if (d.building === b.id && d.startOpen) d.open = true;
-    w.props3d.push({ type: 'firewood', x: x - 1.2, y: y + 2.5, r: rand() });
-  }
+  // ---- New villages --------------------------------------------------------
+  const vRand = mulberry32(seed + 5150);
+  village(w, settlements[1], vRand, dress, track);
+  village(w, settlements[2], vRand, dress, track);
+  village(w, settlements[3], vRand, dress, track, HAMLET_X);
 
-  // ---- Military checkpoint and camp on the road east of the village -------
+  // ---- Military base -------------------------------------------------------
+  militaryBase(w, settlements[4], dress, rand);
+
+  // ---- Checkpoint on the main road east of the village -----------------------
   const MX = OX + 196, MY = Math.floor(ROAD_Y);
   clearArea(w, MX - 6, MY - 22, 34, 17);
-  clearArea(w, MX - 6, MY + 4, 34, 6);
   w.fillGround(MX - 4, MY - 20, 30, 15, G.GRAVEL);
-  const camp = [];
-  camp.push(w.stampBuilding('tent', MX, MY - 18, { seed: 31 }));
-  camp.push(w.stampBuilding('tent', MX + 9, MY - 18, { seed: 32 }));
-  camp.push(w.stampBuilding('tent', MX + 18, MY - 18, { seed: 33 }));
-  camp.push(w.stampBuilding('guardHut', MX + 2, MY - 9, { seed: 34 }));
-  for (const b of camp) {
-    dressBuilding(w, b, mulberry32(seed + 700 + b.id));
-    for (const d of w.doors.values()) if (d.building === b.id && d.startOpen) d.open = true;
-  }
-  // perimeter fence with a gap at the road
+  for (const [tx, ty, sd] of [[MX, MY - 18, 31], [MX + 9, MY - 18, 32], [MX + 18, MY - 18, 33]]) dress(w.stampBuilding('tent', tx, ty, { seed: sd }));
+  dress(w.stampBuilding('guardHut', MX + 2, MY - 9, { seed: 34 }));
   w.fenceLine(MX - 5, MY - 21, MX + 26, MY - 21);
   w.fenceLine(MX - 5, MY - 21, MX - 5, MY - 4);
   w.fenceLine(MX + 26, MY - 21, MX + 26, MY - 4);
   w.fenceLine(MX - 5, MY - 4, MX + 26, MY - 4, [[MX + 8, MY - 4], [MX + 9, MY - 4], [MX + 10, MY - 4], [MX + 11, MY - 4]]);
-  // sandbag walls and barriers at the road checkpoint
-  w.sandbags = [];
-  for (const [x, y, len, ang] of [[MX + 6, MY - 2.6, 3, 0], [MX + 13, MY - 2.6, 3, 0], [MX + 20, MY + 2.6, 4, 0], [MX + 3, MY + 2.6, 4, 0]]) {
-    w.sandbags.push({ x, z: y, len, angle: ang });
-    addRect(w, x - len / 2, y - 0.4, x + len / 2, y + 0.4);
-  }
-  w.stands.push({ x: MX + 24, z: MY - 7, angle: Math.PI, height: 4.6, tower: true });
-  for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) addRect(w, MX + 24 + lx - 0.08, MY - 7 + lz - 0.08, MX + 24 + lx + 0.08, MY - 7 + lz + 0.08);
-  w.cars.push({ x: MX + 14, y: MY - 12, angle: 90, variant: 6, military: true });
-  for (let j = MY - 14; j < MY - 10; j++) for (let i = MX + 12; i < MX + 16; i++) w.blocked[w.idx(i, j)] = 1;
+  for (const [x, y, len] of [[MX + 6, MY - 2.6, 3], [MX + 13, MY - 2.6, 3], [MX + 20, MY + 2.6, 4], [MX + 3, MY + 2.6, 4]]) sandbag(w, x, y, len, 0);
+  tower(w, MX + 24, MY - 7, Math.PI);
+  truck(w, MX + 16, MY - 11);
   w.camp = { x: MX + 10, y: MY - 12 };
 
+  // ---- Hunters' shacks deep in the woods -------------------------------------
+  const shackSpots = [[OX + 68, OY - 112], [OX - 76, OY + 188]];
+  for (let tries = 0; tries < 3000 && shackSpots.length < 8; tries++) {
+    const x = 30 + rand() * (N - 60), z = 30 + rand() * (N - 60);
+    if (w.forestField(x, z) < 0.85) continue;
+    if (settlements.some((s) => distRect(s, x, z) < 90)) continue;
+    if (Math.abs(z - ROAD_Y) < 60 || Math.abs(x - ROAD_X) < 60) continue;
+    if (shackSpots.some(([a, b]) => Math.hypot(a - x, b - z) < 170)) continue;
+    shackSpots.push([Math.floor(x), Math.floor(z)]);
+  }
+  shackSpots.forEach(([x, y], i) => {
+    clearArea(w, x - 3, y - 3, 11, 11);
+    const b = w.stampBuilding('shack', x, y, { seed: 20 + i });
+    dress(b);
+    w.props3d.push({ type: 'firewood', x: x - 1.2, y: y + 2.5, r: rand() });
+    if (i >= 2) {
+      // a track from the nearest road
+      const toRoadY = Math.abs(y - ROAD_Y), toRoadX = Math.abs(x - ROAD_X);
+      const end = toRoadY < toRoadX ? [x + 2, ROAD_Y + Math.sign(y - ROAD_Y) * 4] : [ROAD_X + Math.sign(x - ROAD_X) * 4, y + 2];
+      track([[x + 2, y + 6], [(x + 2 + end[0]) / 2 + (rand() - 0.5) * 30, (y + 6 + end[1]) / 2 + (rand() - 0.5) * 30], end]);
+    }
+  });
+
   // ---- Hunting stands at the edges of clearings and fields -----------------
-  const standSpots = [];
-  for (let tries = 0; tries < 4000 && standSpots.length < 7; tries++) {
+  const stands = [];
+  for (let tries = 0; tries < 20000 && stands.length < 22; tries++) {
     const x = 8 + rand() * (N - 16), z = 8 + rand() * (N - 16);
     const f = w.forestField(x, z);
-    if (f < 0.55 || f > 0.8) continue;                     // forest edge
-    if (Math.abs(z - ROAD_Y) < 20 || townEll(x, z) < 1.4) continue;
-    if (standSpots.some(([a, b]) => Math.hypot(a - x, b - z) < 60)) continue;
-    // face the most open direction
+    if (f < 0.55 || f > 0.8) continue;
+    if (Math.abs(z - ROAD_Y) < 20 || Math.abs(x - ROAD_X) < 20) continue;
+    if (settlements.some((s) => distRect(s, x, z) < 40)) continue;
+    if (stands.some(([a, b]) => Math.hypot(a - x, b - z) < 90)) continue;
     let best = 0, bestOpen = 2;
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
       const open = w.forestField(x + Math.cos(a) * 14, z + Math.sin(a) * 14);
       if (open < bestOpen) { bestOpen = open; best = a; }
     }
-    standSpots.push([x, z, best]);
+    stands.push([x, z, best]);
   }
-  for (const [x, z, a] of standSpots) {
-    const s = { x, z, angle: a, height: 4.2 };
-    w.stands.push(s);
+  for (const [x, z, a] of stands) {
+    w.stands.push({ x, z, angle: a, height: 4.2, groundY: 0 });
     for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) addRect(w, x + lx - 0.08, z + lz - 0.08, x + lx + 0.08, z + lz + 0.08);
   }
 
   markBuildingRects(w);
 
-  // ---- Trees ------------------------------------------------------------
-  placeTrees(w, seed);
+  // ---- Litter and weeds everywhere outside the original village ----------------
+  {
+    const saved = w.decals; w.decals = [];
+    // the dressing code works in 2D pixels: temporarily present cars that way
+    const cars = w.cars; w.cars = [];
+    dressOutdoors(w, mulberry32(seed + 4242), { x0: OX, y0: OY, x1: OX + town.width, y1: OY + town.height });
+    w.cars = cars;
+    const out = w.decals; w.decals = saved;
+    // ferns, logs and rocks in the wild are placed separately; thin the tall grass
+    out.forEach((d) => { if (['fern', 'log', 'stump', 'rock'].includes(d.type)) return; if (d.type === 'tallgrass' && hash2(Math.floor(d.x), Math.floor(d.y), 5) > 0.3) return; addDecal(d); });
+    for (const c of w.cars) if (c.military || c.x < OX || c.x > OX + town.width) w.decals.push({ type: 'oil', x: c.x + (rand() - 0.5) * 0.6, y: c.y + (rand() - 0.5) * 1, r: rand() });
+  }
 
-  // ---- Rocks, logs, stumps, bushes, grass ------------------------------
+  // ---- Trees, rocks, logs ------------------------------------------------------
+  placeTrees(w, seed);
   const r2 = mulberry32(seed + 77);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const k = w.idx(x, y);
     const g = w.ground[k];
-    if (!NATURAL.has(g) || w.struct[k] || w.building[k] || w.blocked[k] || w.rects.has(k)) continue;
+    if (!NATURAL.has(g) || w.struct[k] || w.building[k] || w.blocked[k] || w.rects.has(k) || w.rectOwner[k]) continue;
     const r = hash2(x, y, seed + 600);
     const forest = g === G.FOREST;
     if (r < (forest ? 0.006 : 0.002)) {
@@ -218,21 +256,22 @@ export function buildRegion() {
       w.rocks.push({ x: x + 0.5, z: y + 0.5, s, rot: r2() * 6.28 });
       if (s > 0.8) addRect(w, x + 0.5 - s * 0.45, y + 0.5 - s * 0.45, x + 0.5 + s * 0.45, y + 0.5 + s * 0.45);
     } else if (forest && r < 0.011) {
-      const ang = r2() * Math.PI, len = 3 + r2() * 4;
-      w.logs.push({ x: x + 0.5, z: y + 0.5, angle: ang, len, r: 0.18 + r2() * 0.15 });
+      w.logs.push({ x: x + 0.5, z: y + 0.5, angle: r2() * Math.PI, len: 3 + r2() * 4, r: 0.18 + r2() * 0.15 });
     } else if (forest && r < 0.016) {
       w.stumps.push({ x: x + 0.5, z: y + 0.5, r: 0.2 + r2() * 0.15 });
       addRect(w, x + 0.3, y + 0.3, x + 0.7, y + 0.7);
     }
   }
+  for (const st of w.stands) st.groundY = w.heightAt(st.x, st.z);
 
-  // ---- Spawn points: on the road at the edges, and on forest tracks ----
-  w.spawnPoints = [[3, ROAD_Y + 1], [N - 3, ROAD_Y - 1], [12, ROAD_Y + 1], [N - 14, ROAD_Y + 1], [OX - 40, OY + 150], [OX + 80, OY - 70], [OX + 170, OY + 20]];
+  // ---- Where fresh survivors wake up --------------------------------------------
+  w.spawnPoints = [[4, ROAD_Y + 1], [N - 4, ROAD_Y - 1], [ROAD_X + 1, 4], [ROAD_X - 1, N - 4], [60, ROAD_Y + 1], [N - 60, ROAD_Y + 1], [ROAD_X + 1, 80], [ROAD_X - 1, N - 90], [HAMLET_X, 790]];
   w.spawn = { x: 6, y: ROAD_Y + 1 };
-  w.roadY = ROAD_Y;
+  w.settlements = settlements;
   return w;
 }
 
+// ---- Helpers -------------------------------------------------------------------
 export function addRect(w, x0, y0, x1, y1) {
   const r = { x0, y0, x1, y1 };
   for (let ty = Math.floor(y0); ty <= Math.floor(y1); ty++) for (let tx = Math.floor(x0); tx <= Math.floor(x1); tx++) {
@@ -245,30 +284,130 @@ export function addRect(w, x0, y0, x1, y1) {
 }
 
 function clearArea(w, x, y, ww, hh) {
-  for (let j = y; j < y + hh; j++) for (let i = x; i < x + ww; i++) if (w.inBounds(i, j)) w.setGround(i, j, G.GRASS);
+  for (let j = y; j < y + hh; j++) for (let i = x; i < x + ww; i++) if (w.inBounds(i, j) && NATURAL.has(w.ground[w.idx(i, j)])) w.setGround(i, j, G.GRASS);
 }
 
-const TREE_KINDS = ['spruce', 'pine', 'birch', 'oak'];
+function sandbag(w, x, y, len, angle) {
+  w.sandbags.push({ x, z: y, len, angle });
+  addRect(w, x - len / 2, y - 0.4, x + len / 2, y + 0.4).vault = true;
+}
+function tower(w, x, z, angle) {
+  w.stands.push({ x, z, angle, height: 4.6, tower: true, groundY: 0 });
+  for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) addRect(w, x + lx - 0.08, z + lz - 0.08, x + lx + 0.08, z + lz + 0.08);
+}
+function truck(w, tx, ty) {
+  const cx = tx + 1, cy = ty + 2;
+  w.cars.push({ x: cx, y: cy, angle: 0, variant: 6, military: true, blockedDone: true });
+  addRect(w, cx - 1.15, cy - 2.95, cx + 1.15, cy + 2.95);
+}
+
+// Can a building with this footprint go here?
+function plotFree(w, x, y, ww, hh) {
+  for (let j = y - 1; j <= y + hh; j++) for (let i = x - 1; i <= x + ww; i++) {
+    if (!w.inBounds(i, j)) return false;
+    const k = w.idx(i, j);
+    if (w.struct[k] || w.building[k] || w.blocked[k]) return false;
+    const g = w.ground[k];
+    if (g === G.ASPHALT || g === G.GRAVEL || g === G.WATER) return false;
+  }
+  return true;
+}
+
+// Houses lined up along a road, doors facing it, gardens behind
+function village(w, s, rand, dress, track, laneX) {
+  const vertical = s.road !== 'h';
+  const roadC = s.road === 'h' ? ROAD_Y : s.road === 'v' ? ROAD_X : laneX;
+  const along0 = vertical ? s.y0 : s.x0, along1 = vertical ? s.y1 : s.x1;
+  const types = s.farm ? ['izba', 'cottage', 'izba', 'barn', 'shed'] : ['izba', 'cottage', 'brickHouse', 'izba', 'cottage', 'brickHouse'];
+  let placed = 0;
+  for (let side = -1; side <= 1; side += 2) {
+    let pos = along0 + 4 + rand() * 6;
+    while (pos < along1 - 10) {
+      let name = types[Math.floor(rand() * types.length)];
+      if (s.shop && placed === 2) name = 'shop';
+      if (s.shop && placed === 7) name = 'policePost';
+      // rotation so the front door faces the road
+      const rot = vertical ? (side < 0 ? 3 : 1) : (side < 0 ? 0 : 2);
+      const rows = World.rotateRows(TEMPLATES[name].rows, rot);
+      const bw = rows[0].length, bh = rows.length;
+      const gap = s.road === 'v2' ? 3 : 5;
+      let x, y;
+      if (vertical) { x = side < 0 ? Math.floor(roadC) - gap - bw : Math.floor(roadC) + gap; y = Math.floor(pos); }
+      else { y = side < 0 ? Math.floor(roadC) - gap - bh : Math.floor(roadC) + gap; x = Math.floor(pos); }
+      const span = vertical ? bh : bw;
+      if (plotFree(w, x, y, bw, bh)) {
+        clearArea(w, x - 2, y - 2, bw + 4, bh + 4);
+        const b = w.stampBuilding(name, x, y, { rot, seed: Math.floor(rand() * 1000) });
+        dress(b);
+        placed++;
+        // garden behind the house, fenced
+        const gd = 7;
+        let gx, gy, gw, gh;
+        if (vertical) { gw = gd; gh = span; gy = y; gx = side < 0 ? x - gd - 2 : x + bw + 2; }
+        else { gw = span; gh = gd; gx = x; gy = side < 0 ? y - gd - 2 : y + bh + 2; }
+        if (name !== 'shop' && name !== 'policePost' && rand() < 0.75 && plotFree(w, gx - 1, gy - 1, gw + 2, gh + 2)) {
+          w.fillGround(gx, gy, gw, gh, G.GARDEN);
+          w.fenceLine(gx - 1, gy - 1, gx + gw, gy - 1, vertical ? [] : side > 0 ? [[gx + 2, gy - 1]] : []);
+          w.fenceLine(gx - 1, gy + gh, gx + gw, gy + gh, !vertical && side < 0 ? [[gx + 2, gy + gh]] : []);
+          w.fenceLine(gx - 1, gy - 1, gx - 1, gy + gh, vertical && side > 0 ? [[gx - 1, gy + 2]] : []);
+          w.fenceLine(gx + gw, gy - 1, gx + gw, gy + gh, vertical && side < 0 ? [[gx + gw, gy + 2]] : []);
+        }
+        if (rand() < 0.3) w.cars.push({ x: vertical ? roadC + side * 3.2 : x + bw / 2, y: vertical ? y + bh / 2 : roadC + side * 3.2, angle: vertical ? 0 : 90, variant: Math.floor(rand() * 7) });
+      }
+      pos += span + 6 + rand() * 7;
+    }
+  }
+  // parked/wrecked cars need collision
+  for (const c of w.cars) if (!c.blockedDone) {
+    c.blockedDone = true;
+    const horiz = Math.round(c.angle / 90) % 2 !== 0;
+    const cw = horiz ? 4 : 2, ch = horiz ? 2 : 4;
+    const tx0 = Math.round(c.x - cw / 2), ty0 = Math.round(c.y - ch / 2);
+    for (let j = ty0; j < ty0 + ch; j++) for (let i = tx0; i < tx0 + cw; i++) if (w.inBounds(i, j)) w.blocked[w.idx(i, j)] = 1;
+  }
+}
+
+function militaryBase(w, s, dress, rand) {
+  const { x0, y0, x1, y1 } = s;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) w.setGround(x, y, (x - x0) % 40 < 34 ? G.GRAVEL : G.GRASS);
+  // perimeter fence with a gate on the west side (where the access road arrives)
+  w.fenceLine(x0, y0, x1 - 1, y0);
+  w.fenceLine(x0, y1 - 1, x1 - 1, y1 - 1);
+  w.fenceLine(x1 - 1, y0, x1 - 1, y1 - 1);
+  w.fenceLine(x0, y0, x0, y1 - 1, [[x0, 54 + 150], [x0, 55 + 150], [x0, 56 + 150], [x0, 57 + 150]]);
+  let seedN = 60;
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 4; col++) {
+    const tx = x0 + 12 + col * 26, ty = y0 + 10 + row * 30;
+    const kind = (row + col) % 3 === 2 ? 'guardHut' : 'tent';
+    dress(w.stampBuilding(kind, tx, ty, { seed: seedN++ }));
+    if (kind === 'tent' && rand() < 0.5) dress(w.stampBuilding('tent', tx + 10, ty, { seed: seedN++ }));
+  }
+  tower(w, x0 + 3, y0 + 3, Math.PI * 0.25);
+  tower(w, x1 - 4, y0 + 3, Math.PI * 0.75);
+  tower(w, x1 - 4, y1 - 4, Math.PI * 1.25);
+  tower(w, x0 + 3, y1 - 4, Math.PI * 1.75);
+  truck(w, x0 + 6, y0 + 44); truck(w, x0 + 70, y0 + 44); truck(w, x0 + 100, y0 + 76);
+  for (const [x, y, len] of [[x0 + 4, y0 + 50, 4], [x0 + 4, y0 + 62, 4], [x0 + 60, y0 + 30, 3], [x0 + 90, y0 + 90, 4]]) sandbag(w, x, y, len, 0);
+  w.base = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+}
 
 function placeTrees(w, seed) {
   const N = w.width;
   const taken = new Uint8Array(N * N);
+  // tiles too close to buildings for a tree
+  const near = new Uint8Array(N * N);
+  for (const b of w.buildings) for (let y = b.y - 3; y < b.y + b.h + 3; y++) for (let x = b.x - 3; x < b.x + b.w + 3; x++) if (w.inBounds(x, y)) near[w.idx(x, y)] = 1;
   const ok = (x, y) => {
+    if (near[w.idx(x, y)]) return false;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       if (!w.inBounds(x + i, y + j)) return false;
       const k = w.idx(x + i, y + j);
       if (!NATURAL.has(w.ground[k]) || w.struct[k] || w.building[k] || w.blocked[k] || taken[k]) return false;
     }
-    // keep canopies off roofs
-    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (w.inBounds(x + i, y + j) && w.building[w.idx(x + i, y + j)]) return false;
-    // keep hunting stands clear, with an open lane of sight in front of them
     for (const s of w.stands) {
       const dx = x + 0.5 - s.x, dz = y + 0.5 - s.z, d = Math.hypot(dx, dz);
       if (d < 4.5) return false;
-      if (d < 40) {
-        const dot = (dx * Math.cos(s.angle) + dz * Math.sin(s.angle)) / d;
-        if (dot > 0.85) return false;
-      }
+      if (d < 40 && !s.tower && (dx * Math.cos(s.angle) + dz * Math.sin(s.angle)) / d > 0.85) return false;
     }
     return true;
   };
@@ -278,15 +417,14 @@ function placeTrees(w, seed) {
     const density = dense ? 0.62 + f * 0.25 : f > 0.2 ? 0.12 : 0.012;
     if (hash2(x0, y0, seed + 1) > density) continue;
     const x = x0 + Math.floor(hash2(x0, y0, seed + 2) * 2), y = y0 + Math.floor(hash2(x0, y0, seed + 3) * 2);
-    if (!ok(x, y)) continue;
-    // species zones: birch groves, pine on high ground, spruce elsewhere, oaks in the open
+    if (x >= N || y >= N || !ok(x, y)) continue;
     const zone = fbm(x / 60, y / 60, seed + 31, 2);
     const hgt = w.heightAt(x, y);
     const p = hash2(x, y, seed + 4);
     let kind;
     if (!dense) kind = p < 0.45 ? 'oak' : p < 0.8 ? 'birch' : 'spruce';
     else if (zone > 0.6) kind = p < 0.75 ? 'birch' : 'spruce';
-    else if (hgt > w.townHeight + 6) kind = p < 0.65 ? 'pine' : 'spruce';
+    else if (hgt > w.townHeight + 8) kind = p < 0.65 ? 'pine' : 'spruce';
     else kind = p < 0.7 ? 'spruce' : p < 0.85 ? 'pine' : 'birch';
     const scale = 0.75 + hash2(x, y, seed + 8) * 0.6;
     const tx = x + 0.3 + hash2(x, y, 6) * 0.4, tz = y + 0.3 + hash2(x, y, 7) * 0.4;
@@ -297,4 +435,4 @@ function placeTrees(w, seed) {
   }
 }
 
-export { TREE_KINDS };
+export const TREE_KINDS = ['spruce', 'pine', 'birch', 'oak'];

@@ -232,3 +232,34 @@ export function setAmbience(wind, trees, indoors) {
   windGain.gain.setTargetAtTime(0.05 + wind * 0.25 * m, t, 1.5);
   leafGain.gain.setTargetAtTime((0.02 + trees * 0.05) * wind * m, t, 1.5);
 }
+
+// ---- Weather sounds --------------------------------------------------------------
+let rainGain = null, rainFilter = null;
+function ensureRain() {
+  if (rainGain || !ctx) return;
+  const src = ctx.createBufferSource(); src.buffer = buffers.white; src.loop = true;
+  rainFilter = ctx.createBiquadFilter(); rainFilter.type = 'lowpass'; rainFilter.frequency.value = 6000;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 400;
+  rainGain = ctx.createGain(); rainGain.gain.value = 0;
+  src.connect(hp).connect(rainFilter).connect(rainGain).connect(master);
+  src.start();
+}
+
+// intensity 0..1; indoors you hear it on the roof, muffled
+export function setRain(intensity, indoors) {
+  if (!ctx) return;
+  ensureRain();
+  const t = ctx.currentTime;
+  rainGain.gain.setTargetAtTime(intensity * (indoors ? 0.22 : 0.3), t, 1.2);
+  rainFilter.frequency.setTargetAtTime(indoors ? 1200 : 6000, t, 0.5);
+}
+
+export function thunder(distance) {
+  if (!ctx) return;
+  const t = ctx.currentTime + distance / 340;
+  const o = out(null, { wet: 0.6 });
+  const dur = 2.5 + Math.random() * 2;
+  const gain = Math.max(0.25, 1.4 - distance / 1500);
+  noise(o, t, dur, { type: 'brown', freq: 400, sweepTo: 80, gain, attack: distance < 400 ? 0.02 : 0.4 });
+  if (distance < 500) noise(o, t, 0.4, { freq: 3000, sweepTo: 500, gain: 0.6 });
+}

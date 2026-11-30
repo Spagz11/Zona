@@ -25,6 +25,9 @@ export class PlayerInventory {
     const here = this.world.buildingAt(Math.floor(p.x), Math.floor(p.y));
     return this.world.items.filter((e) => {
       if (Math.hypot(e.x - p.x, e.y - p.y) > PICKUP_RANGE) return false;
+      // must be at roughly the same height (hunting stand platforms)
+      const ey = e.y3 !== undefined ? e.y3 : this.scene.groundAt ? this.scene.groundAt(e.x, e.y) : p.feetY;
+      if (p.feetY !== undefined && Math.abs(ey - p.feetY) > 1.6) return false;
       const there = e.b ?? this.world.buildingAt(Math.floor(e.x), Math.floor(e.y));
       // Items inside a building can only be reached from inside it (doorways count)
       if (there !== here) {
@@ -48,7 +51,10 @@ export class PlayerInventory {
 
   dropAt(item, x, y) {
     const b = this.world.buildingAt(Math.floor(x), Math.floor(y));
-    this.world.items.push({ item, x: x + (Math.random() - 0.5) * 0.5, y: y + (Math.random() - 0.5) * 0.5, b: b >= 0 ? b : -1 });
+    const e = { item, x: x + (Math.random() - 0.5) * 0.5, y: y + (Math.random() - 0.5) * 0.5, b: b >= 0 ? b : -1, t: Date.now() };
+    // dropped while up on a hunting stand: it lands on the platform
+    if (this.player.standing) { e.y3 = this.player.feetY + 0.02; e.st = this.world.stands.indexOf(this.player.standing); }
+    this.world.items.push(e);
   }
 
   drop(item) {
@@ -142,6 +148,14 @@ export class PlayerInventory {
     this.changed();
     return n;
   }
+  chamberRound(gun) {
+    const g = gun.def.gun;
+    if (gun.chamber) return 0;
+    const n = G2.loadRounds(this.eq, gun, g.caliber, 1, 1, (st) => this.detach(st));
+    gun.chamber += n;
+    this.changed();
+    return n;
+  }
   unloadInternal(gun) {
     const a = G2.makeAmmo(gun.def.gun.caliber, gun.loaded);
     gun.loaded = 0;
@@ -175,6 +189,7 @@ export class PlayerInventory {
         const m = G2.bestMag(this.eq, item);
         if (m) a.push({ label: `Insert magazine (${m.qty})`, fn: () => this.insertMag(item, m), main: true });
         if (item.mag) a.push({ label: 'Remove magazine', fn: () => this.removeMag(item) });
+        if (!item.chamber && G2.ammoStacks(this.eq, g.caliber).length) a.push({ label: 'Chamber a round', fn: () => this.chamberRound(item), main: !m });
       } else {
         if (item.loaded < g.internal && G2.ammoStacks(this.eq, g.caliber).length) a.push({ label: 'Load rounds', fn: () => this.loadInternal(item), main: true });
         if (item.loaded > 0) a.push({ label: 'Unload rounds', fn: () => this.unloadInternal(item) });
@@ -189,7 +204,12 @@ export class PlayerInventory {
     if (def.ammo) {
       for (const m of all.filter((it) => it.def.mag && it.def.mag.caliber === def.ammo && it.qty < it.def.mag.capacity).slice(0, 2)) a.push({ label: `Load into ${m.name}`, fn: () => this.fillMag(m) });
       for (const gun of guns.filter((gg) => gg.def.gun.internal && gg.def.gun.caliber === def.ammo && gg.loaded < gg.def.gun.internal)) a.push({ label: `Load into ${gun.name}`, fn: () => this.loadInternal(gun) });
+      for (const gun of guns.filter((gg) => gg.def.gun.mag && gg.def.gun.caliber === def.ammo && !gg.chamber)) a.push({ label: `Chamber in ${gun.name}`, fn: () => this.chamberRound(gun) });
     }
+    if (def.id === 'battery') {
+      for (const it of all.filter((x) => x.def.battery && x.qty < 95)) a.push({ label: `Put in ${it.name}`, fn: () => { it.qty = 100; this.consume(item); this.scene.controls.toast('Fresh battery'); this.changed(); }, main: true });
+    }
+    for (const g of guns) for (const att of Object.values(g.att)) if (att && att.def.battery && def.id === 'battery' && att.qty < 95) a.push({ label: `Put in ${g.name}'s light`, fn: () => { att.qty = 100; this.consume(item); this.changed(); } });
     if (def.att) {
       for (const gun of guns) if (G2.canMount(gun, item)) a.push({ label: `Attach to ${gun.name}`, fn: () => this.attach(gun, item), main: true });
       if (!guns.some((gun) => G2.canMount(gun, item))) a.push({ label: 'No compatible weapon', disabled: true });

@@ -25,7 +25,16 @@ The original top-down 2D version is still playable in [`legacy-2d/`](legacy-2d/)
 - Military checkpoint camp with a guard tower; hunters' shacks have hunting rifles
 - Synthesised positional sound: gunshots with echo, footsteps by surface, infected groans, doors, wind and leaves
 
-Next: day/night and weather, the full map, then bandits, soldiers and other survivors.
+**Phase 4 – Day, night, weather and a bigger map**
+- 3-hour day: 2 hours of daylight (06:00–20:00), 1 hour of night; moving sun, dusk colours, stars, moonlight
+- Weather that drifts between clear, cloudy, overcast, fog, drizzle, rain and thunderstorms; wind moves the trees
+- Rain soaks you unless your clothes are waterproof; wet clothes chill you; air temperature follows time and weather
+- Flashlights and weapon lights with batteries; the infected see you less in the dark and fog, unless your torch gives you away
+- 1 km × 1 km map: two roads, the original village, a north village, an east village with shop and police, a farming hamlet, a fenced military base with towers, the checkpoint, 8 hunters' shacks, 22 hunting stands, ~80,000 trees
+- Loot on hunting-stand platforms; loot refreshes every 10 minutes in places you're not standing; killed infected return after 5 minutes
+- Chamber a single round when you have ammo but no magazine; vault over fences and sandbags
+
+Next: bandits, soldiers and other survivors; then the full 13 km map (streamed in on demand).
 
 ## Tech
 

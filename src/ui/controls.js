@@ -115,6 +115,7 @@ export class Controls {
     tap($('btn-reload'), () => { if (this.reloadHandler) this.reloadHandler(); });
     tap($('btn-swap'), () => { if (this.swapHandler) this.swapHandler(); });
     tap($('btn-zoom'), () => { if (this.zoomHandler) this.zoomHandler(); });
+    tap($('btn-light'), () => { if (this.lightHandler) this.lightHandler(); });
     tap($('btn-crouch'), () => { this.crouch = !this.crouch; $('btn-crouch').classList.toggle('on', this.crouch); });
     tap($('btn-inventory'), () => { if (this.inventoryHandler) this.inventoryHandler(); });
     tap($('btn-settings'), () => this.openPanel('settings'));

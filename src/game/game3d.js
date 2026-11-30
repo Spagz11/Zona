@@ -7,7 +7,7 @@ import { initMaterials, MAT, shared, setAnisotropy, canvasTex } from '../render3
 import { Terrain, TCHUNK } from '../render3d/terrain.js';
 import { Vegetation } from '../render3d/vegetation.js';
 import { buildBuilding, buildDoor, FURN_TOP } from '../render3d/buildings.js';
-import { carMesh, poleMesh, wireLines, wellMesh, standMesh, chunkProps } from '../render3d/props.js';
+import { carMesh, poleMesh, wireLines, wellMesh, standMesh, chunkProps, sandbagMesh } from '../render3d/props.js';
 import { Mesher, color } from '../render3d/mesher.js';
 import { moveCircle, circleHitsRects } from './collide.js';
 import { S } from '../world/tiles.js';
@@ -24,6 +24,7 @@ import { hash2 } from '../rng.js';
 import { Combat } from './combat.js';
 import { Infected } from './infected.js';
 import { G } from '../world/tiles.js';
+import { Environment } from './environment.js';
 import * as sfx from '../audio/audio.js';
 
 const R = 0.28;           // player radius
@@ -66,7 +67,6 @@ export class Game {
     this.scene.fog = new THREE.Fog(fogCol, q.view * 0.25, q.view);
     this.camera = new THREE.PerspectiveCamera(+c.settings.fov || 75, window.innerWidth / window.innerHeight, 0.05, q.view + 20);
     this.camera.rotation.order = 'YXZ';
-    this.sky();
 
     // Overcast late-autumn light
     this.hemi = new THREE.HemisphereLight(0xd4dade, 0x6a6250, 1.9);
@@ -89,6 +89,7 @@ export class Game {
     this.bodies = save?.bodies || [];
     this.lives = save?.lives || 1;
 
+    this.env = new Environment(this, save?.env);
     this.terrain = new Terrain(w);
     this.veg = new Vegetation(w);
     this.static = new THREE.Group();
@@ -110,6 +111,7 @@ export class Game {
       this.doorMeshes.push(pivot);
     }
     for (const car of w.cars) this.static.add(carMesh(car, w.heightAt(car.x, car.y)));
+    for (const sb of w.sandbags || []) this.static.add(sandbagMesh(sb, w.heightAt(sb.x, sb.z)));
     for (const p of w.props) {
       if (p.type === 'pole') this.static.add(poleMesh(p.tx + 0.5, w.heightAt(p.tx + 0.5, p.ty + 0.5), p.ty + 0.5));
       if (p.type === 'well') this.static.add(wellMesh(p.tx + 0.5, w.heightAt(p.tx + 0.5, p.ty + 0.5), p.ty + 0.5));
@@ -148,6 +150,11 @@ export class Game {
     c.reloadHandler = () => this.combat.startReload();
     c.swapHandler = () => this.combat.swapWeapon();
     c.zoomHandler = () => this.combat.cycleZoom();
+    c.lightHandler = () => { this.lightOn = !this.lightOn; sfx.clicks(1, 0, 3000); };
+    // flashlight: a spotlight that follows your view
+    this.torch = new THREE.SpotLight(0xfff2d8, 0, 38, 0.45, 0.55, 1.4);
+    this.scene.add(this.torch, this.torch.target);
+    this.lightOn = false;
     document.getElementById('btn-respawn').onclick = () => this.newLife(false);
     const saveNow = () => { if (!this.isDead) writeSave(this); };
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
@@ -171,22 +178,6 @@ export class Game {
   }
 
   // ---- Scenery helpers -------------------------------------------------------
-  sky() {
-    const geo = new THREE.SphereGeometry(400, 16, 12);
-    const cols = [];
-    const pos = geo.attributes.position;
-    const top = new THREE.Color('#7f8c96'), hor = new THREE.Color('#a9ada2');
-    for (let i = 0; i < pos.count; i++) {
-      const t = Math.max(0, pos.getY(i) / 400);
-      const c = hor.clone().lerp(top, Math.pow(t, 0.6));
-      cols.push(c.r, c.g, c.b);
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    this.skyMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
-    this.skyMesh.renderOrder = -1;
-    this.scene.add(this.skyMesh);
-  }
-
   water() {
     const w = this.world;
     const m = new Mesher();
@@ -322,6 +313,7 @@ export class Game {
 
   itemY(e) {
     const w = this.world;
+    if (e.y3 !== undefined) return e.y3;
     if (e.on && FURN_TOP[e.on] !== undefined && e.b >= 0) {
       // tall furniture: put the item on the floor in front of it instead
       if (FURN_TOP[e.on] > 1.3) {
@@ -448,6 +440,57 @@ export class Game {
     if (!by) this.infected.noise(d.tx + 0.5, d.ty + 0.5, 7);
   }
 
+  // A fence or sandbag wall right in front of you, and a free spot on the far side
+  vaultTarget() {
+    const w = this.world, p = this.player;
+    const fx = Math.cos(p.angle), fz = Math.sin(p.angle);
+    let found = false;
+    for (const d of [0.45, 0.7, 0.95]) {
+      const x = p.x + fx * d, z = p.y + fz * d;
+      const tx = Math.floor(x), tz = Math.floor(z);
+      if (!w.inBounds(tx, tz)) continue;
+      const k = w.idx(tx, tz);
+      if (w.struct[k] === S.FENCE) found = true;
+      for (const r of w.rects.get(k) || []) if (r.vault && x >= r.x0 - 0.1 && x <= r.x1 + 0.1 && z >= r.y0 - 0.1 && z <= r.y1 + 0.1) found = true;
+      if (found) break;
+    }
+    if (!found) return null;
+    for (let d = 1.0; d <= 2.4; d += 0.2) {
+      const c = { x: p.x + fx * d, y: p.y + fz * d };
+      if (!circleHitsRects(w, c, R)) return { x: c.x, z: c.y };
+    }
+    return null;
+  }
+
+  // Light source in your hands: a flashlight, or a light mounted on your gun
+  lightSource() {
+    const h = this.inv.eq.slots.hands;
+    if (!h) return null;
+    if (h.def.battery) return h;
+    if (h.def.gun && h.att.light) return h.att.light;
+    return null;
+  }
+
+  updateLight(dt) {
+    const src = this.lightSource();
+    const btn = document.getElementById('btn-light');
+    btn.classList.toggle('hidden', !src);
+    const on = !!src && this.lightOn && src.qty > 0;
+    btn.classList.toggle('on', on);
+    if (on) {
+      src.qty = Math.max(0, src.qty - dt * 100 / 2400);
+      if (src.qty <= 0) this.controls.toast('The battery is dead');
+      const cam = this.camera;
+      const dir = new THREE.Vector3(); cam.getWorldDirection(dir);
+      this.torch.position.copy(cam.position).addScaledVector(dir, 0.3);
+      this.torch.position.y -= 0.12;
+      this.torch.target.position.copy(cam.position).addScaledVector(dir, 10);
+      this.torch.intensity = 26 * (src.qty < 15 ? 0.4 + Math.random() * 0.3 : 1);
+      // a lit torch makes you easier to spot at night
+      if (this.env.daylight() < 0.3 && Math.random() < dt) this.infected.noise(this.player.x, this.player.y, 20);
+    } else this.torch.intensity = 0;
+  }
+
   // ---- Senses, surfaces, getting hurt -------------------------------------------
   surfaceAt(x, z) {
     const w = this.world;
@@ -561,7 +604,15 @@ export class Game {
       }
     }
     const moving = Math.hypot(mx, mz) > 0.05;
-    if (p.standing) {
+    if (p.vault) {
+      // climbing over a fence or sandbags
+      const v = p.vault;
+      v.t += dt / 0.5;
+      const t = Math.min(1, v.t);
+      p.x = v.fx + (v.tx - v.fx) * t; p.y = v.fz + (v.tz - v.fz) * t;
+      p.feetY = v.fy + (v.ty - v.fy) * t + Math.sin(t * Math.PI) * 1.0;
+      if (t >= 1) { p.vault = null; p.vy = 0; }
+    } else if (p.standing) {
       // stay on the platform
       const s = p.standing;
       p.x += mx * dt * 0.5; p.y += mz * dt * 0.5;
@@ -576,7 +627,11 @@ export class Game {
       if (moving) moveCircle(w, p, mx * dt, mz * dt, R);
       // vertical: gravity, steps, jumping
       const gy = this.groundAt(p.x, p.y);
-      if (c.jumpPressed && p.feetY <= gy + 0.05 && !crouching) p.vy = 4.3;
+      if (c.jumpPressed && p.feetY <= gy + 0.05) {
+        const v = this.vaultTarget();
+        if (v) { p.vault = { fx: p.x, fz: p.y, fy: p.feetY, tx: v.x, tz: v.z, ty: this.groundAt(v.x, v.z), t: 0 }; sfx.footstep(null, 'wood', 0.8); }
+        else if (!crouching) p.vy = 4.3;
+      }
       p.vy -= 13 * dt;
       p.feetY += p.vy * dt;
       if (p.feetY <= gy) { p.feetY = gy; p.vy = 0; }
@@ -605,7 +660,9 @@ export class Game {
     cam.rotation.y = -p.angle - Math.PI / 2;
     cam.rotation.x = p.pitch;
     cam.rotation.z = Math.sin(p.bob * 0.5) * (running ? 0.006 : 0.003);
-    this.skyMesh.position.copy(cam.position);
+    this.env.sky.position.copy(cam.position);
+    this.env.stars.position.copy(cam.position);
+    this.sunDir = this.env.sunDir;
 
     // Sun shadow box follows the player (snapped to texels to avoid shimmer)
     const snap = 68 / (this.sun.shadow.mapSize.x || 1024);
@@ -650,19 +707,23 @@ export class Game {
     if (!c.simPaused) this.infected.update(dt);
 
     // Scoped: see further
-    const far = this.combat.scoped ? Math.max(this.quality.view * 2.2, 330) : this.quality.view;
+    if (!c.simPaused) this.env.update(dt);
+    const vis = this.env.visibility;
+    const far = Math.max(28, (this.combat.scoped ? Math.max(this.quality.view * 2.2, 330) : this.quality.view) * vis);
     if (this.scene.fog.far !== far) { this.scene.fog.far = far; this.scene.fog.near = far * 0.25; this.camera.far = far + 20; this.camera.updateProjectionMatrix(); }
     this.viewBoost = this.combat.scoped ? far / this.quality.view : 1;
 
     // Survival
     const inside = w.buildingAt(Math.floor(p.x), Math.floor(p.y));
     sfx.setListener(cam.position.x, cam.position.y, cam.position.z, p.angle);
-    sfx.setAmbience(0.55, w.forestField(p.x, p.y), inside >= 0);
+    sfx.setAmbience(this.env.wind, w.forestField(p.x, p.y), inside >= 0);
+    sfx.setRain(this.env.rainLevel, inside >= 0);
+    this.updateLight(dt);
     // let your eyes adjust indoors
-    const wantHemi = inside >= 0 ? 3.6 : 1.9;
+    const wantHemi = this.env.ambient * (inside >= 0 ? 1.9 : 1.3);
     this.hemi.intensity += (wantHemi - this.hemi.intensity) * Math.min(1, dt * 2);
     if (!c.simPaused && !this.isDead) {
-      const events = this.survival.update(dt, { moving, running, indoors: inside >= 0, insulation: this.inv.eq.insulation() });
+      const events = this.survival.update(dt, { moving, running, indoors: inside >= 0, insulation: this.inv.eq.insulation(), airC: this.env.airTemp(), rain: this.env.rainLevel, waterproof: this.inv.eq.waterproof() });
       this.timers.status += dt;
       if (events.length || this.timers.status > 1) { this.timers.status = 0; this.status.handle(events, this.survival); }
       this.wearClothes(dt, moving, running);
@@ -672,7 +733,7 @@ export class Game {
     this.timers.items += dt;
     if (this.timers.items > 0.3) { this.timers.items = 0; this.syncItems(); }
     this.timers.loot += dt;
-    if (this.timers.loot > 20) { this.timers.loot = 0; respawnLoot(w, p); }
+    if (this.timers.loot > 15) { this.timers.loot = 0; respawnLoot(w, p); }
     this.timers.save += dt;
     if (this.timers.save > 5 && !this.isDead) { this.timers.save = 0; writeSave(this); }
     this.timers.fps += dt;
