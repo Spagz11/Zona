@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Zona">
+  <meta name="theme-color" content="#0d0f0c">
+  <title>Zona</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game"></div>
+
+  <!-- HUD (touch controls) -->
+  <div id="hud" class="hidden">
+    <button id="btn-settings" class="hud-btn top-right" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+    </button>
+
+    <div id="joystick" class="hidden">
+      <div id="joy-base"><div id="joy-thumb"></div></div>
+    </div>
+
+    <div id="actions">
+      <button id="btn-interact" class="hud-btn action disabled" aria-label="Interact">
+        <svg viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10h.5V3.5a1.5 1.5 0 0 1 3 0V10h.5V5a1.5 1.5 0 0 1 3 0v9.5c0 4-2.7 6.5-6.5 6.5-2.5 0-4-1-5.4-2.9L4 13.6a1.4 1.4 0 0 1 2.1-1.8L9 14z"/></svg>
+        <span id="interact-label"></span>
+      </button>
+      <button id="btn-run" class="hud-btn action small hidden" aria-label="Run">
+        <span>RUN</span>
+      </button>
+      <button id="btn-inventory" class="hud-btn action small" aria-label="Inventory">
+        <svg viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 1 6 0v1h1.5A3.5 3.5 0 0 1 20 8.5V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.5A3.5 3.5 0 0 1 7.5 5H9zm1.5 1h3V4a1.5 1.5 0 0 0-3 0zM8 12v3h8v-3z"/></svg>
+      </button>
+    </div>
+
+    <div id="toast"></div>
+    <div id="fps" class="hidden"></div>
+  </div>
+
+  <!-- Settings -->
+  <div id="settings" class="panel hidden">
+    <div class="panel-inner">
+      <h2>Settings</h2>
+      <div class="row">
+        <label>Movement controls</label>
+        <div class="seg" data-setting="controls">
+          <button data-value="joystick">Joystick</button>
+          <button data-value="tap">Tap to move</button>
+        </div>
+      </div>
+      <div class="row">
+        <label>Camera distance</label>
+        <div class="seg" data-setting="zoom">
+          <button data-value="close">Close</button>
+          <button data-value="normal">Normal</button>
+          <button data-value="far">Far</button>
+        </div>
+      </div>
+      <div class="row">
+        <label>Show FPS</label>
+        <div class="seg" data-setting="fps">
+          <button data-value="off">Off</button>
+          <button data-value="on">On</button>
+        </div>
+      </div>
+      <p class="hint" id="controls-hint"></p>
+      <div class="panel-buttons">
+        <button id="btn-close-settings" class="primary">Resume</button>
+      </div>
+      <p class="version">Zona · Stage 1 (foundation)</p>
+    </div>
+  </div>
+
+  <!-- Inventory placeholder -->
+  <div id="inventory" class="panel hidden">
+    <div class="panel-inner">
+      <h2>Inventory</h2>
+      <p class="hint">Looting, gear slots, item condition and your survival stats arrive in Stage 2.</p>
+      <div class="panel-buttons"><button id="btn-close-inventory" class="primary">Close</button></div>
+    </div>
+  </div>
+
+  <!-- Title screen -->
+  <div id="title" class="panel">
+    <div class="title-inner">
+      <h1>ZONA</h1>
+      <p class="sub">Survive.</p>
+      <button id="btn-start" class="primary big">Tap to start</button>
+    </div>
+  </div>
+
+  <!-- Rotate device -->
+  <div id="rotate">
+    <div>
+      <svg viewBox="0 0 24 24"><path d="M7 2h7a2 2 0 0 1 2 2v7h-2V4H7v16h4v2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 11h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z"/></svg>
+      <p>Rotate your phone to landscape</p>
+    </div>
+  </div>
+
+  <script src="lib/phaser.min.js"></script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
