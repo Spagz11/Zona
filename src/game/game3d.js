@@ -4,10 +4,11 @@
 import * as THREE from '../../lib/three.module.min.js';
 import { buildRegion } from '../world/region.js';
 import { initMaterials, MAT, shared, setAnisotropy, canvasTex } from '../render3d/materials.js';
+import { loadTextures } from '../render3d/textures.js';
 import { Terrain, TCHUNK } from '../render3d/terrain.js';
 import { Vegetation } from '../render3d/vegetation.js';
 import { buildBuilding, buildDoor, FURN_TOP } from '../render3d/buildings.js';
-import { carMesh, poleMesh, wireLines, wellMesh, standMesh, chunkProps, sandbagMesh } from '../render3d/props.js';
+import { carMesh, poleMesh, wireLines, wellMesh, standMesh, chunkProps, sandbagMesh, containerMesh, tankMesh, barrierMesh, flagMesh } from '../render3d/props.js';
 import { Mesher, color } from '../render3d/mesher.js';
 import { moveCircle, circleHitsRects } from './collide.js';
 import { S } from '../world/tiles.js';
@@ -23,6 +24,7 @@ import { makeCanvas } from '../render/art.js';
 import { hash2 } from '../rng.js';
 import { Combat } from './combat.js';
 import { Infected } from './infected.js';
+import { People } from './npc.js';
 import { G } from '../world/tiles.js';
 import { Environment } from './environment.js';
 import * as sfx from '../audio/audio.js';
@@ -46,7 +48,7 @@ export class Game {
     this.isDead = false;
   }
 
-  init() {
+  async init(onProgress) {
     const c = this.controls;
     // ---- Renderer, scene, camera --------------------------------------------
     const q = QUALITY[c.settings.quality] || QUALITY.med;
@@ -58,7 +60,10 @@ export class Game {
     this.renderer.shadowMap.enabled = q.shadows > 0;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.getElementById('game').appendChild(this.renderer.domElement);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
     setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+    await loadTextures(this.renderer.capabilities.getMaxAnisotropy(), onProgress);
     initMaterials();
 
     this.scene = new THREE.Scene();
@@ -112,6 +117,10 @@ export class Game {
     }
     for (const car of w.cars) this.static.add(carMesh(car, w.heightAt(car.x, car.y)));
     for (const sb of w.sandbags || []) this.static.add(sandbagMesh(sb, w.heightAt(sb.x, sb.z)));
+    for (const c2 of w.containers || []) this.static.add(containerMesh(c2, w.heightAt(c2.x, c2.z)));
+    for (const t of w.tanks || []) this.static.add(tankMesh(t, w.heightAt(t.x, t.z)));
+    for (const b of w.barriers || []) this.static.add(barrierMesh(b, w.heightAt(b.x, b.z)));
+    for (const f of w.flags || []) this.static.add(flagMesh(f, w.heightAt(f.x, f.z)));
     for (const p of w.props) {
       if (p.type === 'pole') this.static.add(poleMesh(p.tx + 0.5, w.heightAt(p.tx + 0.5, p.ty + 0.5), p.ty + 0.5));
       if (p.type === 'well') this.static.add(wellMesh(p.tx + 0.5, w.heightAt(p.tx + 0.5, p.ty + 0.5), p.ty + 0.5));
@@ -138,6 +147,7 @@ export class Game {
     this.invUI = new InventoryUI(this);
     this.combat = new Combat(this);
     this.infected = new Infected(this);
+    this.people = new People(this);
 
     // ---- Input hooks ----------------------------------------------------------
     c.interactHandler = () => this.interact();
@@ -266,9 +276,9 @@ export class Game {
       if (d > view + TCHUNK * 0.75) continue;
       const key = `${cx},${cy}`;
       const ch = this.chunks.get(key);
-      const wantGrass = d < grassR + TCHUNK * 0.7;
-      if (ch && ch.grass === wantGrass) continue;
-      if (d < bestD) { bestD = d; best = { cx, cy, key, wantGrass, ch }; }
+      const want = d < grassR + TCHUNK * 0.7 ? 2 : d < 80 ? 1 : 0;
+      if (ch && ch.detail === want) continue;
+      if (d < bestD) { bestD = d; best = { cx, cy, key, want, ch }; }
     }
     // unload far chunks
     for (const [key, ch] of this.chunks) {
@@ -277,19 +287,19 @@ export class Game {
       if (d > Math.max(view, this.quality.view * 2.3) + TCHUNK * 1.6) this.unloadChunk(key, ch);
     }
     if (!best) return false;
-    const { cx, cy, key, wantGrass, ch } = best;
+    const { cx, cy, key, want, ch } = best;
     if (ch) {
-      // only the vegetation needs rebuilding (grass on/off)
+      // only the vegetation needs rebuilding (detail level changed)
       this.scene.remove(ch.veg); ch.veg.userData.dispose();
-      ch.veg = this.veg.buildChunk(cx, cy, wantGrass); ch.grass = wantGrass;
+      ch.veg = this.veg.buildChunk(cx, cy, want); ch.detail = want;
       this.scene.add(ch.veg);
       return true;
     }
     const terrain = this.terrain.buildChunk(cx, cy);
-    const veg = this.veg.buildChunk(cx, cy, wantGrass);
+    const veg = this.veg.buildChunk(cx, cy, want);
     const props = chunkProps(this.world, cx, cy);
     this.scene.add(terrain, veg, props);
-    this.chunks.set(key, { terrain, veg, props, grass: wantGrass });
+    this.chunks.set(key, { terrain, veg, props, detail: want });
     return true;
   }
 
@@ -518,12 +528,12 @@ export class Game {
     return true;
   }
 
-  playerHit(dmg, bleed, from) {
+  playerHit(dmg, bleed, from, cause = 'infected') {
     if (this.isDead) return;
     const sv = this.survival;
     const helmet = this.inv.eq.slots.head?.def.armor || 0;
     sv.health = Math.max(0, sv.health - dmg * (1 - helmet * 0.3));
-    sv.lastHit = 'infected';
+    sv.lastHit = cause;
     if (bleed) { sv.bleed += 1; this.status.handle([{ stat: 'bleed', changed: true }], sv); }
     this.status.flash('health', '', 'bad');
     sfx.hurt();
@@ -594,8 +604,8 @@ export class Game {
       const jx = c.move.x, jy = c.move.y;
       const m = Math.hypot(jx, jy);
       if (m > 0.01) {
-        running = m > 0.9 && !crouching;
-        const speed = crouching ? CROUCH * Math.min(1, m + 0.2) : running ? RUN : WALK * Math.min(1, 0.35 + m);
+        running = !!c.run && !crouching;
+        const speed = crouching ? CROUCH * Math.min(1, m + 0.2) : running ? RUN : WALK * (0.4 + 0.6 * m);
         const fx = Math.cos(p.angle), fz = Math.sin(p.angle);
         const rx = -Math.sin(p.angle), rz = Math.cos(p.angle);
         const fwd = -jy / m, side = jx / m;
@@ -647,6 +657,7 @@ export class Game {
         p.stepDist = 0;
         sfx.footstep(null, this.surfaceAt(p.x, p.y), running ? 0.9 : crouching ? 0.3 : 0.55);
         this.infected.noise(p.x, p.y, running ? 16 : crouching ? 2 : 6);
+        this.people.noise(p.x, p.y, running ? 18 : crouching ? 3 : 8);
       }
     }
 
@@ -704,7 +715,7 @@ export class Game {
 
     // Combat and the infected
     this.combat.update(dt);
-    if (!c.simPaused) this.infected.update(dt);
+    if (!c.simPaused) { this.infected.update(dt); this.people.update(dt); }
 
     // Scoped: see further
     if (!c.simPaused) this.env.update(dt);
@@ -772,7 +783,7 @@ export class Game {
     this.drawBodies();
     this.syncItems();
     this.invUI.hide();
-    const causes = { starvation: 'You starved to death', dehydration: 'You died of thirst', hypothermia: 'You froze to death', infected: 'You were killed by the infected', bleeding: 'You bled out' };
+    const causes = { starvation: 'You starved to death', dehydration: 'You died of thirst', hypothermia: 'You froze to death', infected: 'You were killed by the infected', bleeding: 'You bled out', shot: 'You were shot dead' };
     document.getElementById('death-cause').textContent = causes[sv.lastHit] || 'You died';
     const h = Math.floor(sv.alive / 3600), m = Math.floor((sv.alive % 3600) / 60);
     document.getElementById('death-time').textContent = `Survived ${h ? `${h}h ` : ''}${m}m`;

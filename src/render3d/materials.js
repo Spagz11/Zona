@@ -171,44 +171,68 @@ function addWind(mat, strength, fromY) {
 
 // ---- Material registry ---------------------------------------------------------
 export const MAT = {};
+import { TEX } from './textures.js';
+
+const REPEAT = { planks: 0.4, brick: 0.55, brick2: 0.55, plaster: 0.33, panel: 0.33, canvas: 0.8, roof_metal: 0.5, roof_rust: 0.5, roof_tiles: 0.45, roof_slate: 0.45, tar: 0.33, concrete: 0.5, floor_wood: 0.5, floor_tile: 0.5, bark_pine: 1, bark: 1, rock: 0.8, metal_rust: 0.6, metal_green: 0.6 };
 
 export function initMaterials() {
-  const lam = (opts) => new THREE.MeshLambertMaterial({ vertexColors: true, ...opts });
-  MAT.wood = lam({ map: canvasTex(woodWall()) });
-  MAT.brick = lam({ map: canvasTex(brickWall()) });
-  MAT.plaster = lam({ map: canvasTex(plasterWall()) });
-  MAT.panel = lam({ map: canvasTex(panelWall()) });
-  MAT.metal = lam({ map: canvasTex(corrugated()) });
-  MAT.shingle = lam({ map: canvasTex(shingles()) });
-  MAT.tar = lam({ map: canvasTex(tarRoof()) });
-  MAT.grit = lam({ map: canvasTex(grit()) });
-  MAT.bark = lam({ map: canvasTex(bark()) });
-  MAT.glass = new THREE.MeshLambertMaterial({ color: 0x9ab4bc, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
-  MAT.water = new THREE.MeshPhongMaterial({ color: 0x2c4850, transparent: true, opacity: 0.85, shininess: 80, specular: 0x556066 });
+  for (const [k, r] of Object.entries(REPEAT)) { if (TEX[k]) TEX[k].repeat.set(r, r); if (TEX[k + '_n']) TEX[k + '_n'].repeat.set(r, r); }
+  const lam = (map, normal, opts = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX[map], normalMap: normal ? TEX[normal] : null, ...opts });
+  MAT.wood = lam('planks', 'planks_n');
+  MAT.brick = lam('brick', 'brick_n');
+  MAT.plaster = lam('plaster', 'plaster_n');
+  MAT.panel = lam('panel', 'panel_n');
+  MAT.canvas = lam('canvas');
+  MAT.metal = lam('roof_metal', 'roof_metal_n');
+  MAT.roof_rust = lam('roof_rust', 'roof_metal_n');
+  MAT.shingle = lam('roof_tiles', 'roof_tiles_n');
+  MAT.slate = lam('roof_slate', 'roof_tiles_n');
+  MAT.tar = lam('tar');
+  MAT.grit = lam('concrete');
+  MAT.grit.color.setScalar(2.4);
+  MAT.wood.color.setScalar(1.45);
+  MAT.rock = lam('rock', 'rock_n');
+  MAT.car = lam('metal_rust');
+  MAT.military = lam('metal_green');
+  MAT.cloth = lam('canvas');
+  MAT.cloth.color.setScalar(1.7);
+  MAT.bark = lam('bark', 'bark_n');
+  MAT.bark_pine = lam('bark_pine', 'bark_pine_n');
+  MAT.bark_birch = new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.bark_birch });
+  MAT.glass = new THREE.MeshLambertMaterial({ color: 0x8aa0a8, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+  MAT.water = new THREE.MeshPhongMaterial({ color: 0x24363c, transparent: true, opacity: 0.88, shininess: 90, specular: 0x5a6a70 });
   MAT.dark = new THREE.MeshBasicMaterial({ color: 0x0a0b0a });
   MAT.screen = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  // Foliage (instanced, with wind)
-  MAT.tree = lam({ map: canvasTex(leaves()) });
-  addWind(MAT.tree, 0.016, 2.0);
-  MAT.grass = lam({ map: canvasTex(grassBlades(), { repeat: false }), alphaTest: 0.5, side: THREE.DoubleSide });
-  addWind(MAT.grass, 0.18, 0.05);
-  MAT.fern = lam({ map: canvasTex(fernTex(), { repeat: false }), alphaTest: 0.5, side: THREE.DoubleSide });
-  addWind(MAT.fern, 0.08, 0.1);
-  MAT.bush = lam({ map: canvasTex(leaves()) });
-  addWind(MAT.bush, 0.03, 0.3);
+  // Foliage: alpha-tested cards that sway in the wind and cast leafy shadows
+  const foliage = (tex, strength, fromY, opts = {}) => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex, alphaTest: 0.45, side: THREE.DoubleSide, ...opts });
+    addWind(m, strength, fromY);
+    m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.45 });
+    return m;
+  };
+  MAT.spruce = foliage(TEX.spruce, 0.012, 1.5);
+  MAT.pine = foliage(TEX.pine, 0.012, 2.0);
+  MAT.leaves = foliage(TEX.leaves_green, 0.02, 1.5);
+  MAT.leaves_autumn = foliage(TEX.leaves_autumn, 0.02, 1.5);
+  MAT.leaves_birch = foliage(TEX.leaves_birch, 0.024, 1.5);
+  MAT.bush = foliage(TEX.leaves_green, 0.04, 0.2);
+  MAT.grass = foliage(TEX.grass_card, 0.16, 0.05);
+  MAT.grass_dry = foliage(TEX.grass_dry, 0.16, 0.05);
+  MAT.fern = foliage(TEX.fern_card, 0.08, 0.1);
+  // older names
+  MAT.tree = MAT.leaves;
   return MAT;
 }
 
-// Floor textures reuse the 2D pixel-art tiles (16 px per metre)
+// Floors inside buildings use photo textures (by floor type)
+import { G } from '../world/tiles.js';
 const floorCache = new Map();
 export function floorMaterial(groundTiles, g) {
   if (!floorCache.has(g)) {
-    const { c, ctx } = makeCanvas(64, 64);
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) ctx.drawImage(groundTiles[g][(x * 3 + y) % 4], x * 16, y * 16);
-    const t = canvasTex(c);
-    t.repeat.set(0.25, 0.25);
-    floorCache.set(g, new THREE.MeshLambertMaterial({ map: t }));
+    const key = { [G.FLOOR_WOOD]: 'floor_wood', [G.FLOOR_TILE]: 'floor_tile', [G.FLOOR_LINO]: 'floor_tile', [G.FLOOR_CONCRETE]: 'concrete' }[g] || 'concrete';
+    const tint = g === G.FLOOR_LINO ? 0xb8a888 : 0xffffff;
+    floorCache.set(g, new THREE.MeshLambertMaterial({ map: TEX[key], color: tint }));
   }
   return floorCache.get(g);
 }

@@ -168,3 +168,144 @@ TEMPLATES.guardHut = {
   ],
 };
 TEMPLATES.guardHut.w = 4; TEMPLATES.guardHut.h = 4;
+
+// ---- More civilian buildings ------------------------------------------------
+const add = (name, def) => {
+  def.w = def.rows[0].length; def.h = def.rows.length;
+  def.rows.forEach((r, i) => { if (r.length !== def.w) throw new Error(`Template ${name} row ${i}`); });
+  TEMPLATES[name] = def;
+};
+
+// Little wooden summer house
+add('dacha', { wall: 0, floor: 5, floor2: 5, roofs: ['metal_rust', 'metal_green', 'shingle'], rows: [
+  'WWGWGWW',
+  'WB..A.W',
+  'Wb.Th.G',
+  'G..T..W',
+  'Wy....W',
+  'WWWDWWW',
+] });
+
+// Bigger farmhouse with kitchen, living room, hallway and bathroom
+add('farmhouse', { wall: 0, floor: 5, floor2: 6, roofs: ['metal_rust', 'slate', 'shingle'], rows: [
+  'WWGGWWWWGGWWW',
+  'WRKCkW.A..BbW',
+  'W....W......G',
+  'GT...D..rr..W',
+  'WTh..W..rr.vW',
+  'W....WWWDWWWW',
+  'W....D...D,tW',
+  'WWWDWWWWWWWWW',
+] });
+
+// Long single-storey workers' barrack split into flats
+add('barak', { wall: 2, floor: 8, floor2: 6, roofs: ['slate', 'metal_green', 'metal_rust'], rows: [
+  'WWGGWWGGWWWGGWWGGW',
+  'WBb.WA.BbWKC.WBb.W',
+  'W..hW..T.Wk..W.T.W',
+  'W...W....W...W...W',
+  'WWDWWWWDWWWDWWWDWW',
+  'W................W',
+  'WWDWWWDWWWWWWWDWWW',
+  'Wt,uW..F.v..W..LLW',
+  'WWWWWWWWDWWWWWWWWW',
+] });
+
+// Collective farm office
+add('kolkhozOffice', { wall: 2, floor: 8, floor2: 7, roofs: ['flat'], rows: [
+  'WWGGWGGWGGWGGW',
+  'WT.hWnn.WT.h.W',
+  'WT..W...WT...W',
+  'W...D...D....W',
+  'WWWWW...WWWWWW',
+  'GL..D...D.CC.G',
+  'WL..W...W.h..W',
+  'WWWWWWDWWWWWWW',
+] });
+
+// Row of lock-up garages
+add('garages', { wall: 3, floor: 7, floor2: 7, roofs: ['flat'], rows: [
+  'WWWWWWWWWWWWWWW',
+  'Wwwo.WxxS.Ww.oW',
+  'W....W....W...W',
+  'W....W....W...W',
+  'W....W....W...W',
+  'WDDDDWDDDDWDDDW',
+] });
+
+// ---- Military ------------------------------------------------------------------
+add('barracks', { wall: 3, floor: 7, floor2: 7, roofs: ['metal_green', 'flat'], rows: [
+  'WWGGWWGGWWWWGGWWGGWW',
+  'WBbLBbLBbL.BbLBbLBbW',
+  'W..................W',
+  'W..TT......TT..yy..W',
+  'W..hh......hh......W',
+  'W..................W',
+  'WBbLBbLBb..BbLBbLBbW',
+  'WWWWWWWWWDWWWWWWWWWW',
+] });
+
+add('hq', { wall: 1, floor: 8, floor2: 7, roofs: ['flat'], rows: [
+  'WWGGWWWWWWGGWW',
+  'WnnA.WTTTT.nnW',
+  'WT.h.W.hhhh..W',
+  'WT...W.......G',
+  'W....D.......W',
+  'WWWDWWWWWDWWWW',
+  'W............W',
+  'GLL..WSS..T.hG',
+  'WLL..D......xW',
+  'WWWWWWWDWWWWWW',
+] });
+
+add('messHall', { wall: 2, floor: 6, floor2: 6, roofs: ['flat', 'metal_green'], rows: [
+  'WWGGWWGGWWGGWWWW',
+  'W.TTTT..TTTT.WRW',
+  'W.hhhh..hhhh.WKW',
+  'W............D.W',
+  'W.hhhh..hhhh.WCW',
+  'W.TTTT..TTTT.WkW',
+  'W.hhhh..hhhh.WCW',
+  'W............W.W',
+  'G............WoW',
+  'WWWWWWDDWWWWWWWW',
+] });
+
+add('hangar', { wall: 5, floor: 7, floor2: 7, roofs: ['metal_green', 'metal_rust'], rows: [
+  'WWWWWWWWWWWWWWWWWWWW',
+  'Wxx..............wwW',
+  'Wxo..............w.W',
+  'W..................W',
+  'W..................W',
+  'W..................W',
+  'W..................W',
+  'W..................W',
+  'W..................W',
+  'W..................W',
+  'W..................W',
+  'Woo..............xxW',
+  'Wo...............xSW',
+  'WWWWDDDDDDDDDDDDWWWW',
+] });
+
+add('warehouse', { wall: 3, floor: 7, floor2: 7, roofs: ['metal_rust', 'flat'], rows: [
+  'WWWWWWWWWWWWWW',
+  'WSSSS..SSSS.xW',
+  'W...........xW',
+  'WSSSS..SSSS..W',
+  'W............W',
+  'WSSSS..SSSS.xW',
+  'W...........xW',
+  'Wxx.........oW',
+  'Wxx.....w...oW',
+  'WWWWDDDWWWWWWW',
+] });
+
+add('medTent', { wall: 4, floor: 7, floor2: 7, roofs: ['canvas'], rows: [
+  'WWWWWWWW',
+  'WBb.BbLW',
+  'W......W',
+  'WBb.TT.W',
+  'W..h...W',
+  'WWWDWWWW',
+] });

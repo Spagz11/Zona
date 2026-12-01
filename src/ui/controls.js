@@ -38,7 +38,7 @@ export class Controls {
     const R = 52;
     const setThumb = (dx, dy) => { thumb.style.transform = `translate(${dx}px, ${dy}px)`; };
     const end = () => {
-      pid = null; this.move.x = 0; this.move.y = 0; setThumb(0, 0);
+      pid = null; this.move.x = 0; this.move.y = 0; this.run = false; base.classList.remove('run'); setThumb(0, 0);
       base.style.left = ''; base.style.top = ''; base.style.bottom = '';
     };
     area.addEventListener('pointerdown', (e) => {
@@ -53,14 +53,16 @@ export class Controls {
     });
     area.addEventListener('pointermove', (e) => {
       if (e.pointerId !== pid) return;
-      let dx = e.clientX - cx, dy = e.clientY - cy;
-      const d = Math.hypot(dx, dy);
-      if (d > R) { dx *= R / d; dy *= R / d; }
-      setThumb(dx, dy);
+      const rx = e.clientX - cx, ry = e.clientY - cy;
+      const d = Math.hypot(rx, ry);
+      const ux = d > 0 ? rx / d : 0, uy = d > 0 ? ry / d : 0;   // direction, before clamping
       const m = Math.min(1, d / R);
-      const k = m < 0.12 ? 0 : (m - 0.12) / 0.88;
-      this.move.x = d > 0 ? (dx / d) * k : 0;
-      this.move.y = d > 0 ? (dy / d) * k : 0;
+      setThumb(ux * m * R, uy * m * R);
+      // zones: dead (<12%), walk (12-78%, speed grows with distance), run (beyond 78%)
+      const k = m < 0.12 ? 0 : Math.min(1, (m - 0.12) / (0.78 - 0.12));
+      this.move.x = ux * k; this.move.y = uy * k;
+      this.run = m >= 0.78;
+      base.classList.toggle('run', this.run);
       e.preventDefault();
     });
     area.addEventListener('pointerup', (e) => { if (e.pointerId === pid) end(); });

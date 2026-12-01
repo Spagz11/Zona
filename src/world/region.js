@@ -52,7 +52,7 @@ export function buildRegion() {
     { name: 'north', x0: ROAD_X - 32, y0: 150, x1: ROAD_X + 32, y1: 330, road: 'v', n: 10 },
     { name: 'east', x0: 770, y0: ROAD_Y - 32, x1: 950, y1: ROAD_Y + 32, road: 'h', n: 12, shop: true },
     { name: 'hamlet', x0: 600, y0: 700, x1: 680, y1: 800, road: 'v2', n: 6, farm: true },
-    { name: 'base', x0: 700, y0: 150, x1: 840, y1: 260 },
+    { name: 'base', x0: 670, y0: 130, x1: 860, y1: 280 },
     { name: 'checkpoint', x0: OX + 186, y0: ROAD_Y - 24, x1: OX + 222, y1: ROAD_Y + 6 },
   ];
   const HAMLET_X = 640.5;
@@ -153,7 +153,7 @@ export function buildRegion() {
   };
   // hamlet lane and base access road
   track([[HAMLET_X, ROAD_Y + 3], [HAMLET_X, 800]], 3);
-  track([[ROAD_X + 3, 205], [500, 210], [700, 205]], 3);
+  track([[ROAD_X + 3, 194], [500, 196], [670, 194]], 3);
   // the original village's tracks
   track([[OX + 71, OY + 12], [OX + 64, OY - 30], [OX + 80, OY - 70], [OX + 70, OY - 104]]);
   track([[OX + 39, OY + 84], [OX + 20, OY + 120], [OX - 40, OY + 150], [OX - 70, OY + 186]]);
@@ -227,6 +227,7 @@ export function buildRegion() {
     for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) addRect(w, x + lx - 0.08, z + lz - 0.08, x + lx + 0.08, z + lz + 0.08);
   }
 
+  clearDoorways(w);
   markBuildingRects(w);
 
   // ---- Litter and weeds everywhere outside the original village ----------------
@@ -297,8 +298,9 @@ function tower(w, x, z, angle) {
 }
 function truck(w, tx, ty) {
   const cx = tx + 1, cy = ty + 2;
-  w.cars.push({ x: cx, y: cy, angle: 0, variant: 6, military: true, blockedDone: true });
-  addRect(w, cx - 1.15, cy - 2.95, cx + 1.15, cy + 2.95);
+  const car = { x: cx, y: cy, angle: 0, variant: 6, military: true, blockedDone: true };
+  w.cars.push(car);
+  addRect(w, cx - 1.15, cy - 2.95, cx + 1.15, cy + 2.95).car = car;
 }
 
 // Can a building with this footprint go here?
@@ -318,7 +320,8 @@ function village(w, s, rand, dress, track, laneX) {
   const vertical = s.road !== 'h';
   const roadC = s.road === 'h' ? ROAD_Y : s.road === 'v' ? ROAD_X : laneX;
   const along0 = vertical ? s.y0 : s.x0, along1 = vertical ? s.y1 : s.x1;
-  const types = s.farm ? ['izba', 'cottage', 'izba', 'barn', 'shed'] : ['izba', 'cottage', 'brickHouse', 'izba', 'cottage', 'brickHouse'];
+  const types = s.farm ? ['izba', 'farmhouse', 'dacha', 'barn', 'shed', 'garages', 'farmhouse']
+    : ['izba', 'cottage', 'brickHouse', 'dacha', 'farmhouse', 'barak', 'izba', 'cottage', 'brickHouse', 'dacha', 'garages'];
   let placed = 0;
   for (let side = -1; side <= 1; side += 2) {
     let pos = along0 + 4 + rand() * 6;
@@ -326,6 +329,7 @@ function village(w, s, rand, dress, track, laneX) {
       let name = types[Math.floor(rand() * types.length)];
       if (s.shop && placed === 2) name = 'shop';
       if (s.shop && placed === 7) name = 'policePost';
+      if (placed === 4) name = 'kolkhozOffice';
       // rotation so the front door faces the road
       const rot = vertical ? (side < 0 ? 3 : 1) : (side < 0 ? 0 : 2);
       const rows = World.rotateRows(TEMPLATES[name].rows, rot);
@@ -337,7 +341,9 @@ function village(w, s, rand, dress, track, laneX) {
       const span = vertical ? bh : bw;
       if (plotFree(w, x, y, bw, bh)) {
         clearArea(w, x - 2, y - 2, bw + 4, bh + 4);
-        const b = w.stampBuilding(name, x, y, { rot, seed: Math.floor(rand() * 1000) });
+        // houses vary: the same plan can be timber, brick or plaster
+        const wallPick = ['izba', 'dacha', 'farmhouse', 'cottage'].includes(name) ? [0, 0, 2, 1][Math.floor(rand() * 4)] : null;
+        const b = w.stampBuilding(name, x, y, { rot, seed: Math.floor(rand() * 1000), wall: wallPick });
         dress(b);
         placed++;
         // garden behind the house, fenced
@@ -352,7 +358,8 @@ function village(w, s, rand, dress, track, laneX) {
           w.fenceLine(gx - 1, gy - 1, gx - 1, gy + gh, vertical && side > 0 ? [[gx - 1, gy + 2]] : []);
           w.fenceLine(gx + gw, gy - 1, gx + gw, gy + gh, vertical && side < 0 ? [[gx + gw, gy + 2]] : []);
         }
-        if (rand() < 0.3) w.cars.push({ x: vertical ? roadC + side * 3.2 : x + bw / 2, y: vertical ? y + bh / 2 : roadC + side * 3.2, angle: vertical ? 0 : 90, variant: Math.floor(rand() * 7) });
+        // occasionally a wreck abandoned on the road (checked against doors later)
+        if (rand() < 0.25) w.cars.push({ x: vertical ? roadC - side * 1.2 : x - 4, y: vertical ? y - 4 : roadC - side * 1.2, angle: vertical ? 0 : 90, variant: Math.floor(rand() * 7) });
       }
       pos += span + 6 + rand() * 7;
     }
@@ -367,28 +374,93 @@ function village(w, s, rand, dress, track, laneX) {
   }
 }
 
+// A proper base: barracks, HQ, mess hall, hangar, warehouses, medical tent,
+// a tent camp, motor pool, helipad, fuel tanks, containers and watchtowers.
 function militaryBase(w, s, dress, rand) {
   const { x0, y0, x1, y1 } = s;
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) w.setGround(x, y, (x - x0) % 40 < 34 ? G.GRAVEL : G.GRASS);
-  // perimeter fence with a gate on the west side (where the access road arrives)
+  w.containers = w.containers || []; w.tanks = w.tanks || []; w.barriers = w.barriers || []; w.flags = w.flags || [];
+  // ground: grass with gravel roads and concrete pads
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) w.setGround(x, y, G.GRASS);
+  const gate = y0 + 64;
+  w.fillGround(x0, gate - 2, x1 - x0, 5, G.GRAVEL);            // main east-west road
+  w.fillGround(x0 + 94, y0 + 6, 5, y1 - y0 - 12, G.GRAVEL);   // north-south road
+  w.fillGround(x0 + 6, y0 + 28, x1 - x0 - 12, 4, G.GRAVEL);   // north service road
+  w.fillGround(x0 + 6, y0 + 112, x1 - x0 - 12, 4, G.GRAVEL);  // south service road
+  const pad = (x, y, ww, hh) => w.fillGround(x - 2, y - 2, ww + 4, hh + 4, G.CONCRETE);
+  // perimeter fence, gate on the west
   w.fenceLine(x0, y0, x1 - 1, y0);
   w.fenceLine(x0, y1 - 1, x1 - 1, y1 - 1);
   w.fenceLine(x1 - 1, y0, x1 - 1, y1 - 1);
-  w.fenceLine(x0, y0, x0, y1 - 1, [[x0, 54 + 150], [x0, 55 + 150], [x0, 56 + 150], [x0, 57 + 150]]);
-  let seedN = 60;
-  for (let row = 0; row < 3; row++) for (let col = 0; col < 4; col++) {
-    const tx = x0 + 12 + col * 26, ty = y0 + 10 + row * 30;
-    const kind = (row + col) % 3 === 2 ? 'guardHut' : 'tent';
-    dress(w.stampBuilding(kind, tx, ty, { seed: seedN++ }));
-    if (kind === 'tent' && rand() < 0.5) dress(w.stampBuilding('tent', tx + 10, ty, { seed: seedN++ }));
-  }
+  w.fenceLine(x0, y0, x0, y1 - 1, [[x0, gate - 2], [x0, gate - 1], [x0, gate], [x0, gate + 1], [x0, gate + 2]]);
+  let sd = 60;
+  const put = (name, x, y, rot = 0) => { const t = TEMPLATES[name]; const rw = rot % 2 ? t.h : t.w, rh = rot % 2 ? t.w : t.h; pad(x, y, rw, rh); dress(w.stampBuilding(name, x, y, { rot, seed: sd++ })); };
+  // north row: three barracks, HQ, mess hall
+  put('barracks', x0 + 8, y0 + 12, 2);
+  put('barracks', x0 + 34, y0 + 12, 2);
+  put('barracks', x0 + 60, y0 + 12, 2);
+  put('hq', x0 + 104, y0 + 10, 2);
+  put('messHall', x0 + 126, y0 + 10, 2);
+  w.flags.push({ x: x0 + 100, z: y0 + 36 });
+  // south: hangar and warehouses facing the south service road
+  put('hangar', x0 + 8, y0 + 120);
+  put('warehouse', x0 + 34, y0 + 122);
+  put('warehouse', x0 + 54, y0 + 122);
+  // centre: medical tent and a tent camp
+  put('medTent', x0 + 104, y0 + 72);
+  for (let i = 0; i < 6; i++) put('tent', x0 + 116 + (i % 3) * 10, y0 + 72 + Math.floor(i / 3) * 9, i % 2 ? 0 : 2);
+  // gate: guard huts, barriers, sandbags
+  put('guardHut', x0 + 4, gate - 8);
+  put('guardHut', x0 + 4, gate + 5);
+  for (let i = 0; i < 3; i++) barrier(w, x0 + 12 + i * 2.2, gate - 3.4, 0), barrier(w, x0 + 12 + i * 2.2, gate + 3.6, 0);
+  sandbag(w, x0 + 18, gate - 6, 4, 0); sandbag(w, x0 + 18, gate + 7, 4, 0);
+  // motor pool
+  w.fillGround(x0 + 102, y0 + 92, 30, 16, G.CONCRETE);
+  truck(w, x0 + 104, y0 + 94); truck(w, x0 + 110, y0 + 94); truck(w, x0 + 116, y0 + 94);
+  w.cars.push({ x: x0 + 18, y: y0 + 127, angle: 0, variant: 6, military: true, blockedDone: true }); // truck in the hangar
+  // helipad
+  w.fillGround(x0 + 150, y0 + 40, 16, 16, G.CONCRETE);
+  w.decals.push({ type: 'helipad', x: x0 + 158, y: y0 + 48, r: 0 });
+  // fuel tanks and containers
+  tank(w, x0 + 160, y0 + 122); tank(w, x0 + 160, y0 + 128);
+  for (const [cx, cy, a] of [[x0 + 80, y0 + 70, 0], [x0 + 80, y0 + 76, 0], [x0 + 140, y0 + 100, 1], [x0 + 170, y0 + 75, 1], [x0 + 70, y0 + 100, 0]]) container(w, cx, cy, a, rand);
+  // watchtowers on the corners and gate
   tower(w, x0 + 3, y0 + 3, Math.PI * 0.25);
   tower(w, x1 - 4, y0 + 3, Math.PI * 0.75);
   tower(w, x1 - 4, y1 - 4, Math.PI * 1.25);
   tower(w, x0 + 3, y1 - 4, Math.PI * 1.75);
-  truck(w, x0 + 6, y0 + 44); truck(w, x0 + 70, y0 + 44); truck(w, x0 + 100, y0 + 76);
-  for (const [x, y, len] of [[x0 + 4, y0 + 50, 4], [x0 + 4, y0 + 62, 4], [x0 + 60, y0 + 30, 3], [x0 + 90, y0 + 90, 4]]) sandbag(w, x, y, len, 0);
+  tower(w, x0 + 10, gate - 14, Math.PI);
   w.base = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+}
+
+function barrier(w, x, z, angle) {
+  w.barriers.push({ x, z, angle });
+  addRect(w, x - 1, z - 0.3, x + 1, z + 0.3).vault = true;
+}
+function tank(w, x, z) {
+  w.tanks.push({ x, z });
+  addRect(w, x - 3, z - 1.3, x + 3, z + 1.3);
+}
+function container(w, x, z, rot, rand) {
+  w.containers.push({ x, z, rot, color: ['#5a6a4a', '#7a3a2a', '#3a4a6a', '#6a6a60'][Math.floor(rand() * 4)] });
+  if (rot) addRect(w, x - 1.25, z - 3.05, x + 1.25, z + 3.05); else addRect(w, x - 3.05, z - 1.25, x + 3.05, z + 1.25);
+}
+
+// Remove any car that blocks a doorway (or sits right in front of one)
+function clearDoorways(w) {
+  const doors = [...w.doors.values()];
+  w.cars = w.cars.filter((c) => {
+    const near = doors.some((d) => Math.hypot(d.tx + 0.5 - c.x, d.ty + 0.5 - c.y) < 4.2);
+    if (!near) return true;
+    // undo its collision
+    for (let j = Math.floor(c.y - 3); j <= Math.ceil(c.y + 3); j++) for (let i = Math.floor(c.x - 3); i <= Math.ceil(c.x + 3); i++) {
+      if (!w.inBounds(i, j)) continue;
+      const k = w.idx(i, j);
+      if (w.blocked[k] && !w.props.some((p) => p.tx === i && p.ty === j)) w.blocked[k] = 0;
+      const rs = w.rects.get(k);
+      if (rs) { const keep = rs.filter((r) => !(r.car === c)); if (keep.length) w.rects.set(k, keep); else w.rects.delete(k); }
+    }
+    return false;
+  });
 }
 
 function placeTrees(w, seed) {

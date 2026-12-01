@@ -34,7 +34,21 @@ The original top-down 2D version is still playable in [`legacy-2d/`](legacy-2d/)
 - Loot on hunting-stand platforms; loot refreshes every 10 minutes in places you're not standing; killed infected return after 5 minutes
 - Chamber a single round when you have ammo but no magazine; vault over fences and sandbags
 
-Next: bandits, soldiers and other survivors; then the full 13 km map (streamed in on demand).
+**Graphics overhaul**
+- Photographic CC0 textures from [Poly Haven](https://polyhaven.com) (bark, ground, walls, roofs, floors, metal) with normal maps; filmic tone mapping
+- Terrain shader blending meadow, forest floor, mud, gravel, asphalt and soil with natural edges
+- Trees rebuilt with bark textures and branch/leaf cards (spruce, pine, birch, oak), near and far detail levels, leafy shadows
+- Skinned, animated human models for the infected and for people
+
+**Phase 5 – Bandits, soldiers and survivors**
+- Soldiers guard the military base and checkpoint; bandits roam in groups; survivors travel between villages
+- They see and hear (footsteps, gunshots, doors), fight you, the infected and each other with real bullets, reload, strafe, crouch and flee
+- Survivors are neutral unless you aim at them, shoot near them or hit them
+- They drop their weapons, magazines, ammo and gear when killed
+
+Also: new buildings (dacha, farmhouse, barak, kolkhoz office, garages; barracks, HQ, mess hall, hangar, warehouses, medical tent), a planned military base with motor pool, helipad, containers, fuel tanks and watchtowers, no more cars blocking doors, fixed joystick walk/run zones.
+
+Next: the full 13 km map (streamed in on demand).
 
 ## Tech
 

@@ -196,7 +196,7 @@ export function buildViewmodel(item, look) {
     m.rbox('grit', 0.16, -0.06, 0.16, 0.08, 0.08, 0.28, 0.3, color(sleeve));
     hand(m, -0.12, 0, 0.02, skin, glove);
     m.rbox('grit', -0.16, -0.06, 0.18, 0.08, 0.08, 0.28, -0.3, color(sleeve));
-    info.hip.set(0, -0.31, -0.38);
+    info.hip.set(0, -0.42, -0.38);
   }
   const g = m.build({ castShadow: false, receiveShadow: false });
   holder.add(g);
@@ -216,4 +216,15 @@ export function buildViewmodel(item, look) {
   info.flash = flash;
   group.position.copy(info.hip);
   return info;
+}
+
+// A gun on its own (for other people to carry), barrel along -Z
+export function worldGun(item) {
+  const m = new Mesher();
+  const spec = GUNS[item.def.gun.model] || GUNS.rifle;
+  spec.build(m);
+  attachmentMeshes(m, item, spec);
+  const g = m.build({ castShadow: true, receiveShadow: false });
+  g.userData.muzzle = spec.muzzle;
+  return g;
 }

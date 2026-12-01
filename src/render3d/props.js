@@ -5,6 +5,7 @@ import * as THREE from '../../lib/three.module.min.js';
 import { Mesher, color } from './mesher.js';
 import { S } from '../world/tiles.js';
 import { mulberry32 } from '../rng.js';
+import { MAT } from './materials.js';
 import { TCHUNK } from './terrain.js';
 
 const CAR_COLORS = ['#5d6b5a', '#7a6e52', '#4c5a6e', '#7d4038', '#8a8a82', '#6a5a3e'];
@@ -12,12 +13,13 @@ const CAR_COLORS = ['#5d6b5a', '#7a6e52', '#4c5a6e', '#7d4038', '#8a8a82', '#6a5
 // Army truck: cab plus a canvas-covered cargo bed
 function truckMesh(car, y) {
   const m = new Mesher();
+  const MIL = MAT.military, CAN = MAT.canvas;
   const olive = color('#4a5236'), dark = color('#2e3224'), canvas = color('#5a6040');
   m.box('grit', -1.1, 0.7, -2.9, 1.1, 1.1, 2.9, dark);
-  m.box('grit', -1.05, 1.1, -2.9, 1.05, 2.3, -1.6, olive);
+  m.box(MIL, -1.05, 1.1, -2.9, 1.05, 2.3, -1.6, [1, 1, 1]);
   m.box('grit', -0.95, 1.6, -2.93, 0.95, 2.1, -2.9, color('#25313a'));
-  m.box('grit', -1.1, 1.1, -1.5, 1.1, 1.5, 2.9, olive);
-  m.box('plaster', -1.15, 1.5, -1.5, 1.15, 2.7, 2.9, canvas);
+  m.box(MIL, -1.1, 1.1, -1.5, 1.1, 1.5, 2.9, [1, 1, 1]);
+  m.box(CAN, -1.15, 1.5, -1.5, 1.15, 2.7, 2.9, [0.62, 0.7, 0.5]);
   for (const [wx, wz] of [[-1.05, -2.1], [1.05, -2.1], [-1.05, 1.0], [1.05, 1.0], [-1.05, 2.2], [1.05, 2.2]]) {
     const mat = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(wx, 0.5, wz);
     m.setTransform(mat);
@@ -129,7 +131,7 @@ export function wellMesh(x, y, z) {
 export function standMesh(s, groundY) {
   const m = new Mesher();
   const H = s.height;
-  const wood = color('#6a5236'), dark = color('#4a3a26');
+  const wood = color('#b08a60'), dark = color('#8a6a48');
   for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) m.box('wood', lx - 0.07, -0.3, lz - 0.07, lx + 0.07, H + 1.9, lz + 0.07, dark);
   // cross bracing
   for (const lz of [-0.8, 0.8]) m.rbox('wood', 0, H * 0.5, lz, 1.9, 0.08, 0.06, 0, wood);
@@ -150,7 +152,7 @@ export function standMesh(s, groundY) {
 export function chunkProps(world, cx, cy) {
   const m = new Mesher();
   const x0 = cx * TCHUNK, y0 = cy * TCHUNK;
-  const wood = color('#6b5238');
+  const wood = color('#a8875f');
   for (let ty = y0; ty < y0 + TCHUNK; ty++) for (let tx = x0; tx < x0 + TCHUNK; tx++) {
     if (!world.inBounds(tx, ty) || world.struct[world.idx(tx, ty)] !== S.FENCE) continue;
     const conn = world.fenceConn(tx, ty);
@@ -199,5 +201,45 @@ export function chunkProps(world, cx, cy) {
     }
   }
   const g = m.build();
+  return g;
+}
+
+// ---- Military base props ---------------------------------------------------------
+export function containerMesh(c, y) {
+  const m = new Mesher();
+  const col = color(c.color).map((v) => v * 1.9);
+  m.box(MAT.car, -3.0, 0, -1.2, 3.0, 2.55, 1.2, col);
+  for (let i = -2.8; i <= 2.8; i += 0.35) m.box(MAT.car, i, 0.1, -1.24, i + 0.12, 2.45, -1.2, col.map((v) => v * 0.85));
+  for (let i = -2.8; i <= 2.8; i += 0.35) m.box(MAT.car, i, 0.1, 1.2, i + 0.12, 2.45, 1.24, col.map((v) => v * 0.85));
+  const g = m.build();
+  g.position.set(c.x, y, c.z);
+  g.rotation.y = c.rot ? Math.PI / 2 : 0;
+  return g;
+}
+export function tankMesh(t, y) {
+  const m = new Mesher();
+  m.setTransform(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 1.4, 0));
+  m.cyl(MAT.car, 0, -2.9, 0, 1.15, 2.9, 1.15, 14, [1.5, 1.55, 1.4], { colTop: [1.3, 1.3, 1.2] });
+  m.setTransform(null);
+  for (const x of [-2, 0, 2]) m.box('grit', x - 0.15, 0, -0.9, x + 0.15, 0.6, 0.9, [0.5, 0.5, 0.48]);
+  const g = m.build();
+  g.position.set(t.x, y, t.z);
+  return g;
+}
+export function barrierMesh(b, y) {
+  const m = new Mesher();
+  m.box('grit', -1, 0, -0.32, 1, 0.25, 0.32, [0.8, 0.8, 0.76]);
+  m.box('grit', -1, 0.25, -0.16, 1, 0.85, 0.16, [0.8, 0.8, 0.76]);
+  const g = m.build();
+  g.position.set(b.x, y, b.z);
+  g.rotation.y = b.angle;
+  return g;
+}
+export function flagMesh(f, y) {
+  const m = new Mesher();
+  m.cyl('grit', 0, 0, 0, 0.06, 8, 0.04, 6, [0.9, 0.9, 0.88]);
+  m.box(MAT.cloth, 0.05, 6.6, -0.01, 1.85, 7.8, 0.01, [1.4, 0.4, 0.3]);
+  const g = m.build();
+  g.position.set(f.x, y, f.z);
   return g;
 }

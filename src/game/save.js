@@ -3,12 +3,12 @@
 
 import { Item } from '../items/inventory.js';
 
-const KEY = 'zona.save.v4';
+const KEY = 'zona.save.v5';
 
 export function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    return s && s.v === 4 ? s : null;
+    return s && s.v === 5 ? s : null;
   } catch { return null; }
 }
 
@@ -17,7 +17,7 @@ export function clearSave() { try { localStorage.removeItem(KEY); } catch { /* i
 export function writeSave(scene) {
   const w = scene.world;
   const data = {
-    v: 4,
+    v: 5,
     savedAt: Date.now(),
     player: { x: scene.player.x, y: scene.player.y, angle: scene.player.angle },
     survival: scene.survival.toJSON(),

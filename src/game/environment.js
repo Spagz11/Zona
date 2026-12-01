@@ -43,8 +43,8 @@ function pick(t) { const e = Object.entries(t), s = e.reduce((a, [, w]) => a + w
 
 const C = (h) => new THREE.Color(h);
 const SKY = {
-  day: { top: C('#6f8fae'), hor: C('#b8c2c8') },
-  grey: { top: C('#7c858c'), hor: C('#a7aca6') },
+  day: { top: C('#5f7f9c'), hor: C('#a4adb2') },
+  grey: { top: C('#737c83'), hor: C('#9a9f99') },
   dusk: { top: C('#4a5470'), hor: C('#c88a5a') },
   night: { top: C('#05070c'), hor: C('#10141c') },
 };

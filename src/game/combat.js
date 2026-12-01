@@ -139,6 +139,7 @@ export class Combat {
     this.updatePuffs(dt);
     this.flashT -= dt;
     this.flashLight.intensity = this.flashT > 0 ? 3.5 : 0;
+    if (this.npcFlash) { this.npcFlashT -= dt; this.npcFlash.intensity = this.npcFlashT > 0 ? 4 : 0; }
     if (this.vm) this.vm.flash.visible = this.flashT > 0.02;
 
     // Aim transition and field of view
@@ -195,7 +196,7 @@ export class Combat {
     if (this.swingT > 0) {
       const t = 1 - this.swingT / 0.38;
       const k = Math.sin(t * Math.PI);
-      if (vm.kind === 'fists') { h.position.set(0, 0.03 * k, -0.18 * k); }
+      if (vm.kind === 'fists') { h.position.set(0, 0.2 * k, -0.18 * k); }
       else { h.rotation.y = 0.9 - t * 1.8; h.rotation.x += -0.5 * k; h.position.set(-0.12 * k, 0.05 * k, -0.05 * k); }
     }
   }
@@ -233,6 +234,7 @@ export class Combat {
     const rifle = stats.vel > 600;
     sfx.gunshot(null, { power: stats.suppressed ? 0.6 : rifle ? 1 : 0.75, suppressed: stats.suppressed, rifle });
     game.infected.noise(game.player.x, game.player.y, stats.noise);
+    if (game.people) { if (!stats.suppressed) game.people.heardShot(game.player.x, game.player.y); game.people.noise(game.player.x, game.player.y, stats.noise * 0.8); }
     gun.cond = Math.max(0, gun.cond - 0.08);
     if (stats.bolt) setTimeout(() => sfx.clicks(2, 0.22, 1400), 250);
     if (gun.cond <= 0 && Math.random() < 0.3) { this.cool = 1.2; game.controls.toast('Your weapon jammed'); }
@@ -251,17 +253,38 @@ export class Combat {
         const ax = b.x, ay = b.y, az = b.z;
         b.vy -= 9.8 * h;
         b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
-        // the infected
-        const hit = game.infected.raycast(ax, ay, az, b.x, b.y, b.z);
+        // the infected, other people, and you
+        let hit = game.infected.raycast(ax, ay, az, b.x, b.y, b.z);
+        const ph = game.people ? game.people.raycast(ax, ay, az, b.x, b.y, b.z, b.owner) : null;
+        if (ph && (!hit || ph.t < hit.t)) hit = ph;
+        if (b.owner && !game.isDead) {
+          const me = this.playerSpheres();
+          const len2 = (b.x - ax) ** 2 + (b.y - ay) ** 2 + (b.z - az) ** 2;
+          for (const [sx, sy, sz, r, part] of me) {
+            const t = Math.max(0, Math.min(1, ((sx - ax) * (b.x - ax) + (sy - ay) * (b.y - ay) + (sz - az) * (b.z - az)) / len2));
+            const cx = ax + (b.x - ax) * t - sx, cy = ay + (b.y - ay) * t - sy, cz = az + (b.z - az) * t - sz;
+            if (cx * cx + cy * cy + cz * cz < r * r && (!hit || t < hit.t)) hit = { player: true, part, t, x: sx, y: sy, z: sz };
+          }
+        }
         // the world (terrain, walls, trees...)
         const wt = this.worldHit(ax, ay, az, b.x, b.y, b.z, tmp);
         if (hit && (wt === null || hit.t <= wt)) {
           const falloff = Math.max(0.5, 1 - b.travelled / 600);
-          hit.zombie.damage(b.dmg * falloff, hit.part, game.player.x, game.player.y);
+          const fx = b.owner ? b.owner.x : game.player.x, fz = b.owner ? b.owner.y : game.player.y;
+          if (hit.player) {
+            const mult = hit.part === 'head' ? 2.5 * (1 - (game.inv.eq.slots.head?.def.armor || 0) * 0.6) : hit.part === 'legs' ? 0.6 : 1;
+            game.playerHit(b.dmg * falloff * mult * 0.55, Math.random() < 0.75, b.owner, 'shot');
+          } else if (hit.npc) hit.npc.damage(b.dmg * falloff, hit.part, fx, fz, !b.owner);
+          else hit.zombie.damage(b.dmg * falloff, hit.part, fx, fz);
           this.puff(ax + (b.x - ax) * hit.t, ay + (b.y - ay) * hit.t, az + (b.z - az) * hit.t, 0x6a1410, 6);
           sfx.hit({ x: hit.x, y: hit.y, z: hit.z }, true);
-          this.hitMarker(hit.part === 'head');
+          if (!b.owner) this.hitMarker(hit.part === 'head');
           return false;
+        }
+        // a bullet cracking past you
+        if (b.owner && !b.cracked) {
+          const d = Math.hypot(b.x - game.player.x, b.z - game.player.y);
+          if (d < 4) { b.cracked = true; sfx.impact({ x: b.x, y: b.y, z: b.z }); }
         }
         if (wt !== null) {
           const ix = ax + (b.x - ax) * wt, iy = ay + (b.y - ay) * wt, iz = az + (b.z - az) * wt;
@@ -302,6 +325,19 @@ export class Combat {
     return null;
   }
 
+  playerSpheres() {
+    const p = this.game.player;
+    const c = this.game.controls.crouch ? 0.5 : 0;
+    return [[p.x, p.feetY + 1.62 - c, p.y, 0.13, 'head'], [p.x, p.feetY + 1.25 - c, p.y, 0.26, 'body'], [p.x, p.feetY + 0.85 - c * 0.6, p.y, 0.24, 'body'], [p.x, p.feetY + 0.45, p.y, 0.2, 'legs']];
+  }
+
+  muzzleFlash(x, y, z) {
+    if (!this.npcFlash) { this.npcFlash = new THREE.PointLight(0xffd8a0, 0, 12, 2); this.game.scene.add(this.npcFlash); }
+    this.npcFlash.position.set(x, y, z);
+    this.npcFlash.intensity = 4;
+    this.npcFlashT = 0.06;
+  }
+
   // ---- Melee -----------------------------------------------------------------------------
   melee(item) {
     const m = item?.def.melee || FISTS;
@@ -320,6 +356,8 @@ export class Combat {
     const o = cam.position;
     // aimed swing first (can land headshots), then a forgiving cone
     let hit = game.infected.raycast(o.x, o.y, o.z, o.x + dir.x * m.range, o.y + dir.y * m.range, o.z + dir.z * m.range);
+    const ph = game.people && game.people.raycast(o.x, o.y, o.z, o.x + dir.x * m.range, o.y + dir.y * m.range, o.z + dir.z * m.range);
+    if (ph && (!hit || ph.t < hit.t)) { ph.npc.damage(m.dmg, ph.part, game.player.x, game.player.y, true); sfx.hit({ x: ph.x, y: ph.y, z: ph.z }, true); this.hitMarker(ph.part === 'head'); if (item) item.cond = Math.max(0, item.cond - 0.6); return; }
     if (!hit) {
       let best = null, bd = Infinity;
       for (const zb of game.infected.list) {

@@ -1,0 +1,1 @@
+Photo textures in this folder come from Poly Haven (https://polyhaven.com) and are licensed CC0 (public domain). They were resized for the web; leaf clusters and foliage cards are generated in code from them.

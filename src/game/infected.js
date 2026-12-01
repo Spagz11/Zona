@@ -4,6 +4,7 @@
 import * as THREE from '../../lib/three.module.min.js';
 import { Mesher, color } from '../render3d/mesher.js';
 import { MAT } from '../render3d/materials.js';
+import { buildHumanoid, pose } from '../render3d/humanoid.js';
 import { moveCircle } from './collide.js';
 import { findPath } from './nav.js';
 import { S } from '../world/tiles.js';
@@ -32,55 +33,18 @@ function pickWeighted(t) {
   return e[0][0];
 }
 
-// ---- Model ---------------------------------------------------------------
-const geoCache = new Map();
-function partGeos(kind, v) {
-  const key = `${kind}${v}`;
-  if (geoCache.has(key)) return geoCache.get(key);
-  const L = LOOKS[kind];
-  const shirt = L.shirts[v % L.shirts.length], pants = L.pants[(v * 7) % L.pants.length];
-  const skin = ['#8a9a7a', '#9a9a82', '#7a8a72'][v % 3];
-  const blood = '#4a1a14';
-  const mk = (fn) => { const m = new Mesher(); fn(m); const parts = m.geometries(); return parts[0].geo; };
-  const g = {
-    torso: mk((m) => {
-      m.box('grit', -0.21, 0, -0.12, 0.21, 0.6, 0.12, color(shirt));
-      m.box('grit', -0.12, 0.25, -0.125, 0.05, 0.45, -0.12, color(blood));
-      if (kind === 'military') m.box('grit', -0.22, 0.2, -0.14, 0.22, 0.5, 0.14, color('#3e4230'));
-    }),
-    head: mk((m) => {
-      m.box('grit', -0.1, 0, -0.11, 0.1, 0.24, 0.1, color(skin));
-      m.box('grit', -0.105, 0.17, -0.06, 0.105, 0.25, 0.11, color(kind === 'military' ? '#3e4230' : '#2a2018'));
-      m.box('grit', -0.06, 0.1, -0.115, -0.025, 0.13, -0.11, color('#1a0a08'));
-      m.box('grit', 0.025, 0.1, -0.115, 0.06, 0.13, -0.11, color('#1a0a08'));
-      m.box('grit', -0.04, 0.03, -0.115, 0.05, 0.06, -0.11, color(blood));
-    }),
-    arm: mk((m) => {
-      m.box('grit', -0.055, -0.38, -0.055, 0.055, 0.02, 0.055, color(shirt));
-      m.box('grit', -0.045, -0.64, -0.045, 0.045, -0.38, 0.045, color(skin));
-    }),
-    leg: mk((m) => {
-      m.box('grit', -0.075, -0.92, -0.08, 0.075, 0, 0.08, color(pants));
-      m.box('grit', -0.075, -0.95, -0.13, 0.075, -0.86, 0.08, color('#1e1a16'));
-    }),
-  };
-  geoCache.set(key, g);
-  return g;
-}
-
+// ---- Model -------------------------------------------------------------------------
+const SKIN = ['#8e9c80', '#9a9c86', '#7e8c76', '#a29a8a'];
 function buildBody(kind, v) {
-  const g = partGeos(kind, v);
-  const mesh = (geo) => { const m = new THREE.Mesh(geo, MAT.grit); m.castShadow = true; return m; };
-  const root = new THREE.Group();
-  const hips = new THREE.Group(); hips.position.y = 0.95; root.add(hips);
-  const legL = mesh(g.leg); legL.position.set(-0.1, 0, 0); hips.add(legL);
-  const legR = mesh(g.leg); legR.position.set(0.1, 0, 0); hips.add(legR);
-  const torso = new THREE.Group(); hips.add(torso);
-  torso.add(mesh(g.torso));
-  const head = new THREE.Group(); head.position.y = 0.62; torso.add(head); head.add(mesh(g.head));
-  const armL = new THREE.Group(); armL.position.set(-0.27, 0.56, 0); torso.add(armL); armL.add(mesh(g.arm));
-  const armR = new THREE.Group(); armR.position.set(0.27, 0.56, 0); torso.add(armR); armR.add(mesh(g.arm));
-  return { root, hips, torso, head, armL, armR, legL, legR };
+  const L = LOOKS[kind];
+  const look = {
+    shirt: L.shirts[v % L.shirts.length], pants: L.pants[(v * 7) % L.pants.length], skin: SKIN[v % SKIN.length],
+    hair: ['#2a2018', '#4a3a28', '#1a1a1a', '#6a6a62'][v % 4], zombie: true,
+    helmet: kind === 'military' && v % 2 ? '#4a5236' : null, vest: kind === 'military' ? '#3e4230' : kind === 'police' && v % 2 ? '#2a3440' : null,
+    hat: kind === 'civilian' && v % 4 === 1 ? '#3a3036' : null,
+  };
+  const h = buildHumanoid(look);
+  return { root: h.mesh, bones: h.bones };
 }
 
 // ---- Infected ---------------------------------------------------------------------
@@ -164,6 +128,9 @@ class Zombie {
   }
 
   update(dt, player, game) {
+    // the nearest living thing to go after: you, or another survivor
+    const npc = game.people ? game.people.nearest(this.x, this.y, 16) : null;
+    if (npc && npc.d < Math.hypot(player.x - this.x, player.y - this.y)) player = { x: npc.n.x, y: npc.n.y, feetY: npc.n.feet(), npc: npc.n };
     const b = this.body;
     if (this.dead) {
       this.deadT += dt;
@@ -172,9 +139,8 @@ class Zombie {
       b.root.rotation.order = 'YXZ';
       b.root.rotation.y = -this.fallDir - Math.PI / 2;
       b.root.rotation.x = -t * t * Math.PI / 2;
-      b.root.position.y = this.feet() + 0.1 * t;
-      b.legL.rotation.x = b.legR.rotation.x = 0;
-      b.armL.rotation.x = b.armR.rotation.x = t * 1.2;
+      b.root.position.y = this.feet() + 0.12 * t;
+      pose(b.bones, { phase: 0, amount: 0, mode: 'zombie', attack: -t * 0.6 });
       return this.deadT < 150;
     }
     const w = game.world;
@@ -185,7 +151,7 @@ class Zombie {
     this.senseT -= dt;
     if (this.senseT <= 0) {
       this.senseT = 0.3;
-      if (!game.isDead && this.canSee(player, dist, game)) {
+      if ((player.npc || !game.isDead) && this.canSee(player, dist, game)) {
         if (this.state !== 'chase') this.chaseTarget();
         this.lastSeen = 0;
         this.target = { x: player.x, y: player.y };
@@ -216,8 +182,8 @@ class Zombie {
       goal = this.target; speed = SPEED.chase;
       // attack
       this.attackT -= dt;
-      const reach = Math.abs(game.player.feetY - this.feet()) < 1.6;
-      if (dist < 1.25 && reach && !game.isDead) {
+      const reach = Math.abs(player.feetY - this.feet()) < 1.6;
+      if (dist < 1.25 && reach && (player.npc || !game.isDead)) {
         speed = 0;
         this.angle = Math.atan2(dz, dx);
         if (this.attackT <= 0) { this.attackT = 1.35; this.swingT = 0.35; this.pendingHit = true; sfx.groan(this.soundPos(), { angry: true, pitch: this.pitch * 1.1 }); }
@@ -227,7 +193,8 @@ class Zombie {
       this.swingT -= dt;
       if (this.swingT <= 0.12 && this.pendingHit) {
         this.pendingHit = false;
-        if (dist < 1.5 && !game.isDead) game.playerHit(7 + Math.random() * 7, Math.random() < 0.3, this);
+        if (dist < 1.5 && player.npc) player.npc.damage(14, 'body', this.x, this.y, false);
+        else if (dist < 1.5 && !game.isDead) game.playerHit(7 + Math.random() * 7, Math.random() < 0.3, this);
       }
     }
     if (this.stagger > 0) { this.stagger -= dt; speed *= 0.2; }
@@ -273,18 +240,10 @@ class Zombie {
     this.phase += dt * (1.5 + pace * 2.6);
     const sw = Math.min(1, pace / 1.5);
     const s = Math.sin(this.phase);
-    b.legL.rotation.x = s * 0.55 * sw;
-    b.legR.rotation.x = -s * 0.55 * sw;
-    const lean = this.state === 'chase' ? 0.28 : 0.12;
-    b.torso.rotation.x = -(lean + Math.abs(s) * 0.05 * sw) + (this.stagger > 0 ? 0.3 : 0);
-    b.torso.rotation.z = Math.sin(this.phase * 0.5) * 0.08 * sw;
-    b.head.rotation.z = Math.sin(this.phase * 0.3 + 1) * 0.25;
-    b.head.rotation.x = -0.2;
     const reachOut = this.state === 'chase' || this.armsOut;
-    let armX = reachOut ? 1.3 : 0.15;
-    if (this.swingT > 0) armX = 2.2 - (0.35 - this.swingT) * 6;
-    b.armL.rotation.x = armX + s * 0.25 * sw;
-    b.armR.rotation.x = armX - s * 0.25 * sw;
+    const attack = this.swingT > 0 ? Math.sin((0.35 - this.swingT) / 0.35 * Math.PI) : 0;
+    pose(b.bones, { phase: this.phase, amount: sw, mode: reachOut ? 'zombie' : 'walk', lean: (this.state === 'chase' ? 0.3 : 0.15) - (this.stagger > 0 ? 0.3 : 0), attack });
+    if (!reachOut) { b.bones.uArmL.rotation.x = 0.3; b.bones.uArmR.rotation.x = 0.1; }
     b.root.rotation.x = 0;
     this.place();
 

@@ -14,10 +14,10 @@ document.getElementById('btn-start').addEventListener('click', () => {
   btn.textContent = 'Loading...';
   btn.disabled = true;
   // let the button repaint before the heavy world build
-  setTimeout(() => {
+  setTimeout(async () => {
     try {
       game = new Game(controls);
-      game.init();
+      await game.init((p) => { btn.textContent = `Loading textures ${Math.round(p * 100)}%`; });
       document.getElementById('title').classList.add('hidden');
       document.getElementById('hud').classList.remove('hidden');
     } catch (e) {

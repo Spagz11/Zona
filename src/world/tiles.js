@@ -38,6 +38,7 @@ export const WS = {
   PLASTER: 2,
   PANEL: 3,
   CANVAS: 4,
+  METAL: 5,
 };
 
 // Furniture characters used in building templates.

@@ -121,6 +121,7 @@ body.aiming #btn-aim { background: rgba(184, 196, 122, 0.35); border-color: var(
   border: 1px solid var(--line); background: rgba(12, 14, 11, 0.3);
   transition: opacity 0.2s;
 }
+#joy-base.run { border-color: rgba(184, 196, 122, 0.8); box-shadow: 0 0 0 3px rgba(184, 196, 122, 0.25); }
 #joy-thumb {
   position: absolute; left: 50%; top: 50%; width: 56px; height: 56px;
   margin: -28px 0 0 -28px; border-radius: 50%;

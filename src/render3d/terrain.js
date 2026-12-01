@@ -1,32 +1,75 @@
-// Terrain: the ground is a heightmapped mesh in 32 m chunks. Each chunk gets
-// its own painted texture (8 px per metre) built from the pixel-art ground
-// tiles, so roads, forest floor, gardens, litter and floors blend naturally.
+// Terrain: a heightmapped mesh in 32 m chunks. A shader blends photographic
+// ground textures (meadow, forest floor, mud, gravel, asphalt, soil,
+// concrete) using per-vertex weights, sharpening the borders with the
+// textures' own detail so edges look natural rather than blurry.
 
 import * as THREE from '../../lib/three.module.min.js';
-import { makeCanvas, buildGroundTiles, GROUND_VARIANTS, GROUND_EDGE, TINT_DRY, TINT_DARK } from '../render/art.js';
-import { drawDecal } from '../render/decor.js';
-import { G, NATURAL, FRAYS } from '../world/tiles.js';
-import { hash2, fbm, valueNoise } from '../rng.js';
-import { canvasTex } from './materials.js';
+import { G, NATURAL } from '../world/tiles.js';
+import { buildGroundTiles } from '../render/art.js';
+import { TEX } from './textures.js';
+import { Mesher } from './mesher.js';
 
 export const TCHUNK = 32;
-const PPM = 8; // texture pixels per metre
+
+let terrainMat = null;
+function material() {
+  if (terrainMat) return terrainMat;
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const U = {
+    tG: TEX.grass, tG2: TEX.grass2, tF: TEX.forest, tF2: TEX.forest2, tD: TEX.dirt,
+    tGr: TEX.gravel, tA: TEX.asphalt, tS: TEX.soil, tC: TEX.concrete,
+  };
+  m.onBeforeCompile = (sh) => {
+    for (const [k, v] of Object.entries(U)) sh.uniforms[k] = { value: v };
+    sh.vertexShader = 'attribute vec4 splatA;\nattribute vec4 splatB;\nvarying vec4 vA;\nvarying vec4 vB;\nvarying vec3 vW;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = splatA; vB = splatB; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform sampler2D tG, tG2, tF, tF2, tD, tGr, tA, tS, tC;\nvarying vec4 vA;\nvarying vec4 vB;\nvarying vec3 vW;\n' +
+      sh.fragmentShader.replace('#include <map_fragment>', `
+        vec2 p = vW.xz;
+        float macro = texture2D(tG2, p * 0.011).g;
+        vec3 g = mix(texture2D(tG, p * 0.21).rgb, texture2D(tG2, p * 0.16).rgb, smoothstep(0.25, 0.55, macro));
+        g *= 0.85 + 0.3 * texture2D(tF2, p * 0.007).g;
+        vec3 f = mix(texture2D(tF, p * 0.19).rgb, texture2D(tF2, p * 0.14).rgb, smoothstep(0.2, 0.6, texture2D(tF2, p * 0.009).r));
+        vec3 d = texture2D(tD, p * 0.24).rgb;
+        vec3 gr = texture2D(tGr, p * 0.3).rgb;
+        vec3 a = texture2D(tA, vec2(p.x * 0.18, p.y * 0.18)).rgb * 0.62;
+        vec3 so = texture2D(tS, p * 0.3).rgb;
+        vec3 c = texture2D(tC, p * 0.25).rgb;
+        const vec3 L = vec3(0.33);
+        vec4 wA = vA * vec4(dot(g, L) + 0.35, dot(f, L) + 0.35, dot(d, L) + 0.35, dot(gr, L) + 0.35);
+        vec3 wB = vB.xyz * vec3(dot(a, L) + 0.35, dot(so, L) + 0.35, dot(c, L) + 0.35);
+        wA = wA * wA * wA * wA; wB = wB * wB * wB * wB;
+        float sum = dot(wA, vec4(1.0)) + dot(wB, vec3(1.0)) + 1e-5;
+        vec3 col = (g * wA.x + f * wA.y + d * wA.z + gr * wA.w + a * wB.x + so * wB.y + c * wB.z) / sum;
+        diffuseColor.rgb *= col * 1.05;
+      `);
+  };
+  m.customProgramCacheKey = () => 'terrain-splat';
+  terrainMat = m;
+  return m;
+}
+
+// Which texture slot a ground type uses: [grass, forest, dirt, gravel, asphalt, soil, concrete]
+const SLOT = {
+  [G.GRASS]: 0, [G.FOREST]: 1, [G.DIRT]: 2, [G.GRAVEL]: 3, [G.ASPHALT]: 4, [G.GARDEN]: 5, [G.CONCRETE]: 6,
+  [G.FLOOR_WOOD]: 6, [G.FLOOR_TILE]: 6, [G.FLOOR_CONCRETE]: 6, [G.FLOOR_LINO]: 6, [G.WATER]: 2,
+};
 
 export class Terrain {
   constructor(world) {
     this.world = world;
-    this.tiles = buildGroundTiles();
-    this.tilePx = this.tiles.map((vars) => vars.map((c) => c.getContext('2d').getImageData(0, 0, 16, 16).data));
+    this.tiles = buildGroundTiles();   // still used by a few 2D helpers
     this.decalBuckets = new Map();
     for (const d of world.decals) {
+      if (d.type !== 'dash' && d.type !== 'helipad') continue;
       const k = `${Math.floor(d.x / TCHUNK)},${Math.floor(d.y / TCHUNK)}`;
       if (!this.decalBuckets.has(k)) this.decalBuckets.set(k, []);
       this.decalBuckets.get(k).push(d);
     }
+    this.paint = new THREE.MeshLambertMaterial({ color: 0xc8c6b8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.lowerWater();
   }
 
-  // Dig the pond beds below the water line
   lowerWater() {
     const w = this.world, N = w.width;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -40,12 +83,23 @@ export class Terrain {
     const w = this.world, N = w.width;
     const x0 = cx * TCHUNK, y0 = cy * TCHUNK;
     const n = TCHUNK + 1;
-    const pos = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2);
+    const pos = new Float32Array(n * n * 3), sa = new Float32Array(n * n * 4), sb = new Float32Array(n * n * 4);
+    const wts = new Float32Array(7);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const vx = Math.min(N, x0 + i), vy = Math.min(N, y0 + j);
       const k = j * n + i;
       pos[k * 3] = x0 + i; pos[k * 3 + 1] = w.heights[vy * (N + 1) + vx]; pos[k * 3 + 2] = y0 + j;
-      uv[k * 2] = i / TCHUNK; uv[k * 2 + 1] = 1 - j / TCHUNK;
+      wts.fill(0);
+      for (const [tx, ty] of [[vx - 1, vy - 1], [vx, vy - 1], [vx - 1, vy], [vx, vy]]) {
+        if (!w.inBounds(tx, ty)) { wts[1] += 0.25; continue; }
+        const g = w.ground[w.idx(tx, ty)];
+        if (NATURAL.has(g)) {
+          const f = Math.max(0, Math.min(1, (w.forestField(tx + 0.5, ty + 0.5) - 0.3) / 0.4));
+          wts[0] += 0.25 * (1 - f); wts[1] += 0.25 * f;
+        } else wts[SLOT[g] ?? 0] += 0.25;
+      }
+      sa.set([wts[0], wts[1], wts[2], wts[3]], k * 4);
+      sb.set([wts[4], wts[5], wts[6], 0], k * 4);
     }
     const idx = [];
     for (let j = 0; j < TCHUNK; j++) for (let i = 0; i < TCHUNK; i++) {
@@ -54,112 +108,41 @@ export class Terrain {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('splatA', new THREE.BufferAttribute(sa, 4));
+    geo.setAttribute('splatB', new THREE.BufferAttribute(sb, 4));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
-    const tex = canvasTex(this.paint(cx, cy), { repeat: false });
-    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-    const mat = new THREE.MeshLambertMaterial({ map: tex });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(geo, material());
     mesh.receiveShadow = true;
-    mesh.userData.dispose = () => { geo.dispose(); tex.dispose(); mat.dispose(); };
-    return mesh;
-  }
 
-  paint(cx, cy) {
-    const w = this.world;
-    const S = TCHUNK * PPM;
-    const { c, ctx } = makeCanvas(S, S);
-    const tx0 = cx * TCHUNK, ty0 = cy * TCHUNK;
-    const img = ctx.createImageData(S, S);
-    const out = img.data;
-    const cw = TCHUNK + 1;
-    const forest = new Float32Array(cw * cw), tint = new Float32Array(cw * cw);
-    for (let j = 0; j < cw; j++) for (let i = 0; i < cw; i++) {
-      forest[j * cw + i] = w.forestField(tx0 + i, ty0 + j);
-      tint[j * cw + i] = fbm((tx0 + i) / 14, (ty0 + j) / 14, 42);
-    }
-    const fw = S / 2 + 1;
-    const fine = new Float32Array(fw * fw);
-    for (let j = 0; j < fw; j++) for (let i = 0; i < fw; i++) fine[j * fw + i] = valueNoise((tx0 * 4 + i) / 3, (ty0 * 4 + j) / 3, 17);
-    const lerp2 = (arr, stride, gx, gy) => {
-      const ix = Math.min(stride - 2, Math.floor(gx)), iy = Math.min(stride - 2, Math.floor(gy)), fx = gx - ix, fy = gy - iy;
-      const a = arr[iy * stride + ix], b = arr[iy * stride + ix + 1], cc = arr[(iy + 1) * stride + ix], d = arr[(iy + 1) * stride + ix + 1];
-      return a + (b - a) * fx + (cc - a) * fy + (a - b - cc + d) * fx * fy;
-    };
-    for (let ty = ty0; ty < ty0 + TCHUNK; ty++) for (let tx = tx0; tx < tx0 + TCHUNK; tx++) {
-      const inb = w.inBounds(tx, ty);
-      const g = inb ? w.ground[w.idx(tx, ty)] : G.FOREST;
-      const natural = NATURAL.has(g);
-      const own = this.tilePx[g][Math.floor(hash2(tx, ty, g) * GROUND_VARIANTS)];
-      const gv = this.tilePx[G.GRASS][Math.floor(hash2(tx, ty, G.GRASS) * GROUND_VARIANTS)];
-      const fv = this.tilePx[G.FOREST][Math.floor(hash2(tx, ty, G.FOREST) * GROUND_VARIANTS)];
-      for (let py = 0; py < PPM; py++) for (let px = 0; px < PPM; px++) {
-        const ti = ((py * 2) * 16 + px * 2) * 4;
-        const X = (tx - tx0) * PPM + px, Y = (ty - ty0) * PPM + py;
-        const oi = (Y * S + X) * 4;
-        let r, gg, b;
-        if (natural) {
-          const gx = (X + 0.5) / PPM, gy = (Y + 0.5) / PPM;
-          const f = lerp2(forest, cw, gx, gy) + (lerp2(fine, fw, X / 4, Y / 4) - 0.5) * 0.7 + (hash2(X + tx0 * 8, Y + ty0 * 8, 5) - 0.5) * 0.12;
-          const src = f > 0.5 ? fv : gv;
-          r = src[ti]; gg = src[ti + 1]; b = src[ti + 2];
-          const nn = lerp2(tint, cw, gx, gy);
-          let tc = null, a = 0;
-          if (nn > 0.55) { tc = TINT_DRY; a = Math.min(0.3, (nn - 0.55) * 1.5); }
-          else if (nn < 0.45) { tc = TINT_DARK; a = Math.min(0.32, (0.45 - nn) * 1.5); }
-          if (tc) { r += (tc[0] - r) * a; gg += (tc[1] - gg) * a; b += (tc[2] - b) * a; }
-        } else { r = own[ti]; gg = own[ti + 1]; b = own[ti + 2]; }
-        out[oi] = r; out[oi + 1] = gg; out[oi + 2] = b; out[oi + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-
-    // Frayed edges where roads meet grass
-    const half = PPM / 16;
-    for (let ty = ty0; ty < ty0 + TCHUNK; ty++) for (let tx = tx0; tx < tx0 + TCHUNK; tx++) {
-      if (!w.inBounds(tx, ty)) continue;
-      const g = w.ground[w.idx(tx, ty)];
-      if (!FRAYS.has(g)) continue;
-      const p0x = (tx - tx0) * PPM, p0y = (ty - ty0) * PPM;
-      for (const [dx, dy, d] of [[0, -1, 'n'], [1, 0, 'e'], [0, 1, 's'], [-1, 0, 'w']]) {
-        if (!w.inBounds(tx + dx, ty + dy)) continue;
-        const ng = w.ground[w.idx(tx + dx, ty + dy)];
-        if (!NATURAL.has(ng)) continue;
-        const pal = GROUND_EDGE[ng];
-        for (let i = 0; i < PPM; i++) for (let depth = 0; depth < 3; depth++) {
-          const r = hash2(tx * 16 + i, ty * 16 + depth * 5 + d.charCodeAt(0), 13);
-          if (r > [0.8, 0.45, 0.15][depth]) continue;
-          ctx.fillStyle = pal[Math.floor(r * 97) % pal.length];
-          if (d === 'n') ctx.fillRect(p0x + i, p0y + depth, 1, 1);
-          if (d === 's') ctx.fillRect(p0x + i, p0y + PPM - 1 - depth, 1, 1);
-          if (d === 'w') ctx.fillRect(p0x + depth, p0y + i, 1, 1);
-          if (d === 'e') ctx.fillRect(p0x + PPM - 1 - depth, p0y + i, 1, 1);
+    // Road paint and helipad markings
+    const decals = this.decalBuckets.get(`${cx},${cy}`);
+    let paintMesh = null;
+    if (decals) {
+      const m = new Mesher();
+      const c = [1, 1, 1];
+      for (const d of decals) {
+        if (d.type === 'dash') {
+          const h = w.heightAt(d.x + (d.vert ? 0 : d.len / 2), d.y + (d.vert ? d.len / 2 : 0)) + 0.025;
+          const [ax, az, bx, bz] = d.vert ? [d.x - 0.06, d.y, d.x + 0.06, d.y + d.len] : [d.x, d.y - 0.06, d.x + d.len, d.y + 0.06];
+          m.quad(this.paint, [ax, h, bz], [bx, h, bz], [bx, h, az], [ax, h, az], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], c);
+        } else if (d.type === 'helipad') {
+          const h = w.heightAt(d.x, d.y) + 0.03;
+          for (let s = 0; s < 32; s++) {
+            const a0 = (s / 32) * Math.PI * 2, a1 = ((s + 1) / 32) * Math.PI * 2;
+            const r0 = 6.2, r1 = 6.7;
+            m.quad(this.paint, [d.x + Math.cos(a0) * r0, h, d.y + Math.sin(a0) * r0], [d.x + Math.cos(a0) * r1, h, d.y + Math.sin(a0) * r1], [d.x + Math.cos(a1) * r1, h, d.y + Math.sin(a1) * r1], [d.x + Math.cos(a1) * r0, h, d.y + Math.sin(a1) * r0], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], c);
+          }
+          for (const [qx0, qz0, qx1, qz1] of [[-2, -3, -1.2, 3], [1.2, -3, 2, 3], [-1.2, -0.4, 1.2, 0.4]]) {
+            m.quad(this.paint, [d.x + qx0, h, d.y + qz1], [d.x + qx1, h, d.y + qz1], [d.x + qx1, h, d.y + qz0], [d.x + qx0, h, d.y + qz0], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], c);
+          }
         }
       }
+      paintMesh = m.build({ castShadow: false });
+      mesh.add(paintMesh);
     }
-
-    // Flat decals: road paint, litter, puddles, glass...
-    ctx.save();
-    ctx.scale(half, half);
-    const ox = -tx0 * 16, oy = -ty0 * 16;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const bucket = this.decalBuckets.get(`${cx + dx},${cy + dy}`);
-      if (!bucket) continue;
-      for (const d of bucket) {
-        const X = d.x * 16 + ox, Y = d.y * 16 + oy;
-        if (X < -32 || Y < -32 || X > TCHUNK * 16 + 32 || Y > TCHUNK * 16 + 32) continue;
-        if (d.type === 'dash') {
-          for (let i = 0; i < d.len * 16; i++) {
-            if (hash2(Math.round(d.x * 16) + i, Math.round(d.y * 16), 3) < 0.3) continue;
-            ctx.fillStyle = hash2(Math.round(d.x * 16) + i, 7, 4) < 0.5 ? '#b8b4a0' : '#9c9886';
-            if (d.vert) ctx.fillRect(X, Y + i, 2, 1); else ctx.fillRect(X + i, Y, 1, 2);
-          }
-        } else drawDecal(ctx, d.type, X, Y, d.r);
-      }
-    }
-    ctx.restore();
-    return c;
+    mesh.userData.dispose = () => { geo.dispose(); if (paintMesh) paintMesh.traverse((o) => o.geometry && o.geometry.dispose()); };
+    return mesh;
   }
 }

@@ -13,11 +13,11 @@ const T = 0.22;                 // wall thickness
 const A = 0.5 - T / 2, B = 0.5 + T / 2;
 const DOOR_H = 2.1;
 
-const WALL_MAT = { [WS.WOOD]: 'wood', [WS.BRICK]: 'brick', [WS.PLASTER]: 'plaster', [WS.PANEL]: 'panel', [WS.CANVAS]: 'plaster' };
-const WALL_COL = { [WS.WOOD]: '#a07a52', [WS.BRICK]: '#a35a44', [WS.PLASTER]: '#c4bba0', [WS.PANEL]: '#a4a49a', [WS.CANVAS]: '#5e6444' };
+const WALL_MAT = { [WS.WOOD]: 'wood', [WS.BRICK]: 'brick', [WS.PLASTER]: 'plaster', [WS.PANEL]: 'panel', [WS.CANVAS]: 'canvas', [WS.METAL]: 'metal' };
+const WALL_COL = { [WS.WOOD]: '#e8dccc', [WS.BRICK]: '#ffffff', [WS.PLASTER]: '#f4ece0', [WS.PANEL]: '#f0f0ea', [WS.CANVAS]: '#9aa874', [WS.METAL]: '#b8c4a8' };
 const ROOF = {
-  metal_rust: { mat: 'metal', col: '#8a4e36' }, metal_green: { mat: 'metal', col: '#56664c' },
-  slate: { mat: 'shingle', col: '#5c6068' }, shingle: { mat: 'shingle', col: '#6a5242' }, flat: { mat: 'tar', col: '#5a5a54' }, canvas: { mat: 'plaster', col: '#4e5638' },
+  metal_rust: { mat: 'roof_rust', col: '#ffffff' }, metal_green: { mat: 'metal', col: '#c4d8b0' },
+  slate: { mat: 'slate', col: '#ffffff' }, shingle: { mat: 'shingle', col: '#ffffff' }, flat: { mat: 'tar', col: '#ffffff' }, canvas: { mat: 'canvas', col: '#8a9868' },
 };
 
 // Height of the top surface of each kind of furniture (for placing loot)

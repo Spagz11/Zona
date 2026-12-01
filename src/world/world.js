@@ -105,7 +105,7 @@ export class World {
   }
 
   // Stamp a building template at tile (x, y). Returns the building record.
-  stampBuilding(name, x, y, { rot = 0, roof = null, seed = 0 } = {}) {
+  stampBuilding(name, x, y, { rot = 0, roof = null, seed = 0, wall = null } = {}) {
     const t = TEMPLATES[name];
     const rows = World.rotateRows(t.rows, rot);
     const h = rows.length, w = rows[0].length;
@@ -136,7 +136,7 @@ export class World {
         const k = this.idx(tx, ty);
         this.struct[k] = S.NONE; this.furn[k] = 0; this.blocked[k] = 0; this.furnState[k] = 0;
         this.ground[k] = floorAt(i, j);
-        this.wallStyle[k] = t.wall;
+        this.wallStyle[k] = wall ?? t.wall;
         if (c === 'W') this.struct[k] = S.WALL;
         else if (c === 'G') { this.struct[k] = S.WINDOW; this.winState[k] = 1; }
         else if (c === 'D') {
