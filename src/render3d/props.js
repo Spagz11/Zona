@@ -33,6 +33,35 @@ function truckMesh(car, y) {
   return g;
 }
 
+// UAZ-452 "bukhanka" van: army olive, or white with red crosses as an ambulance
+function vanMesh(car, y) {
+  const m = new Mesher();
+  const P = MAT.gunPoly;
+  const body = color(car.ambulance ? '#dcdcd2' : '#56603e'), dk = color('#151515'), glass = [1, 1, 1], red = color('#b0201a');
+  // rounded loaf shape: lower body, stepped roof, short nose
+  m.box(P, -0.97, 0.42, -2.0, 0.97, 1.55, 2.2, body);
+  m.box(P, -0.92, 1.55, -1.6, 0.92, 2.05, 2.15, body);
+  m.box(P, -0.92, 1.0, -2.2, 0.92, 1.55, -2.0, body);
+  m.setTransform(new THREE.Matrix4().makeRotationX(0.35).setPosition(0, 1.55, -1.82));
+  m.box(P, -0.92, 0, -0.18, 0.92, 0.5, 0.0, body);
+  m.box('glass', -0.85, 0.04, -0.19, 0.85, 0.46, -0.17, glass);
+  m.setTransform(null);
+  for (const sx of [-1, 1]) {
+    m.box('glass', sx * 0.975 - 0.01, 1.2, -1.6, sx * 0.975 + 0.01, 1.85, -0.9, glass);
+    for (const z of [-0.3, 0.5, 1.3]) m.box('glass', sx * 0.975 - 0.01, 1.35, z, sx * 0.975 + 0.01, 1.85, z + 0.6, glass);
+    if (car.ambulance) { m.box(P, sx * 0.98 - 0.01, 0.75, 0.35, sx * 0.98 + 0.01, 1.25, 0.55, red); m.box(P, sx * 0.98 - 0.01, 0.9, 0.2, sx * 0.98 + 0.01, 1.1, 0.7, red); m.box(P, sx * 0.98 - 0.01, 0.6, -2.0, sx * 0.98 + 0.01, 0.7, 2.2, red); }
+  }
+  m.box(P, -0.5, 0.6, -2.21, 0.5, 0.95, -2.19, color('#2a2a28'));
+  for (const x of [-0.7, 0.7]) { m.setTransform(new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(x, 0.85, -2.2)); m.cyl(P, 0, -0.03, 0, 0.1, 0.0, 0.1, 10, color('#e8e6d8')); m.setTransform(null); }
+  m.box(P, -1.0, 0.4, -2.3, 1.0, 0.55, -2.18, dk); m.box(P, -1.0, 0.4, 2.2, 1.0, 0.55, 2.32, dk);
+  if (car.ambulance) { m.box(P, -0.3, 2.05, -1.4, 0.3, 2.2, -1.1, color('#3050c0')); }
+  for (const [wx, wz] of [[-0.85, -1.35], [0.85, -1.35], [-0.85, 1.35], [0.85, 1.35]]) { m.setTransform(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(wx, 0.4, wz)); m.cyl('grit', 0, -0.13, 0, 0.4, 0.13, 0.4, 12, dk); m.setTransform(null); }
+  const g = m.build();
+  g.position.set(car.x, y, car.y);
+  g.rotation.y = -(car.angle * Math.PI) / 180;
+  return g;
+}
+
 export function sandbagMesh(s, y) {
   const m = new Mesher();
   const rand = mulberry32(Math.floor(s.x * 13 + s.z * 7));
@@ -53,6 +82,7 @@ export function sandbagMesh(s, y) {
 // Lada-style Soviet sedan (VAZ "Zhiguli" proportions): long bonnet and boot, upright
 // greenhouse with thin pillars, chrome bumpers, round headlights, wheel arches.
 export function carMesh(car, y) {
+  if (car.van) return vanMesh(car, y);
   if (car.military) return truckMesh(car, y);
   const m = new Mesher();
   const burnt = car.variant >= CAR_COLORS.length;

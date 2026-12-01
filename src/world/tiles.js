@@ -40,6 +40,7 @@ export const WS = {
   PANEL: 3,
   CANVAS: 4,
   METAL: 5,
+  TARP: 6,     // white field-hospital canvas
 };
 
 // Furniture characters used in building templates.

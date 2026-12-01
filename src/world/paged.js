@@ -325,23 +325,40 @@ function* generatePage(w, pg) {
   }
 
   // 7. cars, props, stands
+  // a rotated box as a chain of small squares along its long axis (collision is axis-aligned)
+  const oriented = (cx, cz, ux, uz, halfLen, halfW, extra) => {
+    if (Math.abs(ux) > 0.97 || Math.abs(uz) > 0.97) {
+      const ex = Math.abs(ux) > 0.97 ? halfLen : halfW, ez = Math.abs(ux) > 0.97 ? halfW : halfLen;
+      w.addRect(pg, cx - ex, cz - ez, cx + ex, cz + ez, extra);
+      return;
+    }
+    const n = Math.max(1, Math.ceil(halfLen / halfW));
+    for (let i = -n; i <= n; i++) {
+      const t = (i / n) * (halfLen - halfW * 0.7), x = cx + ux * t, z = cz + uz * t, r = halfW * 0.92;
+      w.addRect(pg, x - r, z - r, x + r, z + r, extra);
+    }
+  };
   for (const c of reg.cars) {
-    const horiz = Math.abs(Math.sin(c.angle * Math.PI / 180)) > 0.7;
-    const hw = c.military ? 1.15 : 0.95, hl = c.military ? 2.95 : 2.2;
-    const [ex, ez] = horiz ? [hl, hw] : [hw, hl];
-    w.addRect(pg, c.x - ex, c.y - ez, c.x + ex, c.y + ez, { car: c, h: c.military ? 3 : 1.6 });
+    // the car model's long axis (local Z) after rotation.y = -angle
+    const th = c.angle * Math.PI / 180, ux = -Math.sin(th), uz = Math.cos(th);
+    oriented(c.x, c.y, ux, uz, c.van ? 2.25 : c.military ? 2.95 : 2.2, c.van ? 1.0 : c.military ? 1.15 : 0.85, { car: c, h: c.van ? 2.2 : c.military ? 3 : 1.6 });
   }
   for (const s of reg.stands) {
     s.groundY = w.heightAt(s.x, s.z);
-    for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) w.addRect(pg, s.x + lx - 0.08, s.z + lz - 0.08, s.x + lx + 0.08, s.z + lz + 0.08, { h: s.height + 2.6 });
+    // legs, rotated like the model (rotation.y = -angle)
+    const ca = Math.cos(-s.angle), sa = Math.sin(-s.angle);
+    for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) {
+      const x = s.x + lx * ca + lz * sa, z = s.z - lx * sa + lz * ca;
+      w.addRect(pg, x - 0.09, z - 0.09, x + 0.09, z + 0.09, { h: s.height + 2.6 });
+    }
   }
   for (const { kind, o } of reg.misc) {
-    if (kind === 'sandbag') w.addRect(pg, o.x - o.len / 2, o.z - 0.4, o.x + o.len / 2, o.z + 0.4, { vault: true, h: 0.8 });
-    else if (kind === 'barrier') w.addRect(pg, o.x - 1, o.z - 0.3, o.x + 1, o.z + 0.3, { vault: true, h: 0.9 });
+    if (kind === 'sandbag') oriented(o.x, o.z, Math.cos(o.angle), Math.sin(o.angle), o.len / 2, 0.38, { vault: true, h: 0.8 });
+    else if (kind === 'barrier') oriented(o.x, o.z, Math.cos(o.angle), -Math.sin(o.angle), 1, 0.32, { vault: true, h: 0.9 });
     else if (kind === 'container') { if (o.rot) w.addRect(pg, o.x - 1.25, o.z - 3.05, o.x + 1.25, o.z + 3.05, { h: 2.6 }); else w.addRect(pg, o.x - 3.05, o.z - 1.25, o.x + 3.05, o.z + 1.25, { h: 2.6 }); }
     else if (kind === 'tank') w.addRect(pg, o.x - 3, o.z - 1.3, o.x + 3, o.z + 1.3, { h: 2.6 });
     else if (kind === 'prop') for (const [a, b, c, d, h] of propRects(o)) w.addRect(pg, a, b, c, d, { h });
-    else if (kind === 'well' && inPage(o.tx, o.ty)) pg.blocked[L(o.tx, o.ty)] = 1;
+    else if (kind === 'well') w.addRect(pg, o.tx + 0.5 - 0.72, o.ty + 0.5 - 0.72, o.tx + 0.5 + 0.72, o.ty + 0.5 + 0.72, { h: 2.4 });
   }
   yield;
 
@@ -377,7 +394,8 @@ function* generatePage(w, pg) {
       const tx = x + 0.3 + hash2(x, y, 6) * 0.4, tz = y + 0.3 + hash2(x, y, 7) * 0.4;
       pg.trees.push({ kind, x: tx, z: tz, scale, rot: hash2(x, y, 9) * 6.283, v: Math.floor(hash2(x, y, 10) * 3) });
       // slim trunks so walking through the woods is possible
-      const tr = kind === 'oak' ? 0.26 : 0.1 + 0.06 * scale;
+      // trunk radius at chest height, matching the model
+      const tr = ({ oak: 0.36, birch: 0.13, pine: 0.22, spruce: 0.2 }[kind]) * scale;
       w.addRect(pg, tx - tr, tz - tr, tx + tr, tz + tr, { h: (kind === 'oak' ? 8 : 12) * scale + 1, tree: true });
     }
     if ((yy - y0) % 48 === 45) yield;
@@ -390,9 +408,9 @@ function* generatePage(w, pg) {
     if (r < (forest ? 0.006 : 0.002)) {
       const s = 0.5 + hash2(x, y, 601) * 1.4;
       pg.rocks.push({ x: x + 0.5, z: y + 0.5, s, rot: hash2(x, y, 602) * 6.28 });
-      if (s > 0.8) w.addRect(pg, x + 0.5 - s * 0.45, y + 0.5 - s * 0.45, x + 0.5 + s * 0.45, y + 0.5 + s * 0.45, { h: s * 0.8 });
+      if (s > 0.6) w.addRect(pg, x + 0.5 - s * 0.5, y + 0.5 - s * 0.5, x + 0.5 + s * 0.5, y + 0.5 + s * 0.5, { h: s * 0.8 });
     } else if (forest && r < 0.011) pg.logs.push({ x: x + 0.5, z: y + 0.5, angle: hash2(x, y, 603) * Math.PI, len: 3 + hash2(x, y, 604) * 4, r: 0.18 + hash2(x, y, 605) * 0.15 });
-    else if (forest) { pg.stumps.push({ x: x + 0.5, z: y + 0.5, r: 0.2 + hash2(x, y, 606) * 0.15 }); w.addRect(pg, x + 0.3, y + 0.3, x + 0.7, y + 0.7, { h: 0.5 }); }
+    else if (forest) { const sr = 0.2 + hash2(x, y, 606) * 0.15; pg.stumps.push({ x: x + 0.5, z: y + 0.5, r: sr }); w.addRect(pg, x + 0.5 - sr, y + 0.5 - sr, x + 0.5 + sr, y + 0.5 + sr, { h: 0.5 }); }
   }
 }
 

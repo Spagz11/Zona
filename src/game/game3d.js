@@ -12,7 +12,7 @@ import { buildBuilding, buildDoor, buildShell, FURN_TOP } from '../render3d/buil
 import { carMesh, poleMesh, wireLines, wellMesh, standMesh, chunkProps, sandbagMesh, containerMesh, tankMesh, barrierMesh, flagMesh } from '../render3d/props.js';
 import { Mesher, color } from '../render3d/mesher.js';
 import { propMesh, PROPS } from '../render3d/props2.js';
-import { moveCircle, circleHitsRects } from './collide.js';
+import { moveCircle, circleHitsRects, rectsAt } from './collide.js';
 import { S } from '../world/tiles.js';
 import { spawnBuildingLoot, spawnStandLoot, respawnLoot, starterKit } from '../items/loot.js';
 import { Equipment } from '../items/inventory.js';
@@ -33,6 +33,7 @@ import { Admin } from '../ui/admin.js';
 import { buildOverview } from '../world/overview.js';
 import { FarLand } from '../render3d/farland.js';
 import { Gyro } from './gyro.js';
+import { Grade } from '../render3d/grade.js';
 import { MapView, Compass } from '../ui/mapview.js';
 import * as sfx from '../audio/audio.js';
 
@@ -53,7 +54,7 @@ export class Game {
     this.bodies = [];
     this.lives = 1;
     this.isDead = false;
-    this.admin = { god: false, infAmmo: false, invisible: false, speed: 1 };
+    this.admin = { god: false, infAmmo: false, invisible: false, speed: 1, hitboxes: false };
   }
 
   async init(onProgress) {
@@ -74,6 +75,8 @@ export class Game {
     await loadTextures(this.renderer.capabilities.getMaxAnisotropy(), onProgress);
     initMaterials();
 
+    this.grade = new Grade(this.renderer, c.settings.quality);
+    this.grade.setSize(window.innerWidth, window.innerHeight);
     this.scene = new THREE.Scene();
     const fogCol = new THREE.Color('#a9ada2');
     this.scene.background = fogCol;
@@ -103,6 +106,7 @@ export class Game {
     this.bodies = save?.bodies || [];
     this.lives = save?.lives || 1;
     this.doorsByBuilding = new Map();
+    this.swinging = new Set();
     for (const d of w.doors.values()) { if (!this.doorsByBuilding.has(d.building)) this.doorsByBuilding.set(d.building, []); this.doorsByBuilding.get(d.building).push(d); }
 
     onProgress?.(0.95, 'Drawing the landscape');
@@ -174,7 +178,7 @@ export class Game {
     this.target = null;
 
     // build the buildings and chunks around the player before the first frame
-    for (let i = 0; i < 80; i++) this.streamBuildings();
+    this.streamBuildings(1e9);
     this.streamProps();
     this.spawnPendingLoot();
     for (let i = 0; i < 200; i++) if (!this.streamChunks(true)) break;
@@ -187,6 +191,28 @@ export class Game {
       try { this.frame(t); } catch (e) { if (!this._errShown) { this._errShown = true; console.error(e); this.controls.toast('Error: ' + e.message, 6000); } }
     };
     requestAnimationFrame(loop);
+  }
+
+  drawHitboxes() {
+    const w = this.world, p = this.player, pts = [], seen = new Set(), tmp = [];
+    for (let ty = Math.floor(p.y) - 22; ty <= Math.floor(p.y) + 22; ty++) for (let tx = Math.floor(p.x) - 22; tx <= Math.floor(p.x) + 22; tx++) {
+      tmp.length = 0;
+      rectsAt(w, tx, ty, tmp);
+      for (const r of tmp) {
+        const key = r.join(',');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const [x0, z0, x1, z1] = r, y0 = this.groundAt((x0 + x1) / 2, (z0 + z1) / 2) + 0.02, y1 = y0 + 1.6;
+        const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+        for (let i = 0; i < 4; i++) { const [ax, az] = c[i], [bx, bz] = c[(i + 1) % 4]; pts.push(ax, y0, az, bx, y0, bz, ax, y1, az, bx, y1, bz, ax, y0, az, ax, y1, az); }
+      }
+    }
+    if (this.hitMesh) { this.scene.remove(this.hitMesh); this.hitMesh.geometry.dispose(); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    this.hitMesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xff7a00, depthTest: false, transparent: true, opacity: 0.85 }));
+    this.hitMesh.renderOrder = 10;
+    this.scene.add(this.hitMesh);
   }
 
   // the AI can't see you (admin invisibility, or up in the air)
@@ -276,11 +302,12 @@ export class Game {
   }
 
   // Buildings: detailed when close, a simple shell further away, nothing beyond
-  streamBuildings() {
+  // Buildings near you get full detail, further ones a simple shell. Nearest first,
+  // within a small time budget per frame, so the house in front of you is never missing.
+  streamBuildings(budgetMs = 4) {
     const w = this.world, p = this.player;
     const near = 130, far = Math.max(this.quality.view * 2.4, 360);
-    const seen = new Set();
-    let built = 0;
+    const seen = new Set(), todo = [];
     for (const pg of w.pages.values()) {
       const reg = w.byPage.get(pg.py * (MAP / PAGE) + pg.px);
       if (!reg) continue;
@@ -291,11 +318,17 @@ export class Game {
         const ready = w.ready(b.x, b.y) && w.ready(b.x + b.w - 1, b.y + b.h - 1);
         const want = d < near && ready ? 2 : d < far ? 1 : 0;
         const cur = this.buildingMeshes.get(b.id);
-        if ((cur ? cur.lod : 0) === want) continue;
-        if (want && built >= 2) continue;
-        if (cur) this.removeBuilding(b.id, cur);
-        if (!want) continue;
-        built++;
+        if ((cur ? cur.lod : 0) !== want) todo.push([want === 2 ? d - 1000 : d, b, want, cur]);
+      }
+    }
+    // buildings on pages that were dropped
+    for (const [id, cur] of this.buildingMeshes) if (!seen.has(id)) this.removeBuilding(id, cur);
+    todo.sort((a, b) => a[0] - b[0]);
+    const t0 = performance.now();
+    for (const [, b, want, cur] of todo) {
+      if (want && performance.now() - t0 > budgetMs) break;
+      if (cur) this.removeBuilding(b.id, cur);
+      if (!want) continue;
         w.buildingFloorY(b);
         if (want === 2) {
           const g = buildBuilding(w, b, this.terrain.tiles);
@@ -314,9 +347,7 @@ export class Game {
           this.static.add(g);
           this.buildingMeshes.set(b.id, { lod: 1, group: g, doors: [] });
         }
-      }
     }
-    for (const [id, cur] of this.buildingMeshes) if (!seen.has(id)) this.removeBuilding(id, cur);
   }
 
   removeBuilding(id, cur) {
@@ -363,6 +394,7 @@ export class Game {
     p.x = x; p.y = z; p.standing = null; p.vy = 0;
     if (circleHitsRects(this.world, p, R)) this.unstick(p);
     p.feetY = this.groundAt(p.x, p.y);
+    this.streamBuildings(60);
   }
 
   drawBodies() {
@@ -595,6 +627,7 @@ export class Game {
       d.open = false;
       if (circleHitsRects(this.world, this.player, R)) { d.open = true; if (!by) this.controls.toast('Step out of the doorway first'); return; }
       d.targetRot = d.closedRot;
+      this.swinging.add(d);
       sfx.door(pos, false);
     } else {
       sfx.door(pos, true);
@@ -602,6 +635,7 @@ export class Game {
       // swing away from the player
       const side = d.horizontal ? (p.y < d.ty + 0.5 ? 1 : -1) : (p.x < d.tx + 0.5 ? -1 : 1);
       d.targetRot = d.closedRot - side * Math.PI / 2;
+      this.swinging.add(d);
     }
     if (!by) this.infected.noise(d.tx + 0.5, d.ty + 0.5, 7);
   }
@@ -757,6 +791,7 @@ export class Game {
 
   resize() {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    if (this.grade) this.grade.setSize(window.innerWidth, window.innerHeight);
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
   }
@@ -869,13 +904,18 @@ export class Game {
     this.sun.target.position.set(sx, p.feetY, sz);
     this.sun.position.set(sx + this.sunDir.x * 80, p.feetY + this.sunDir.y * 80, sz + this.sunDir.z * 80);
 
+    // Developer view: collision shapes around you as orange boxes
+    this.timers.hit = (this.timers.hit || 0) + dt;
+    if (this.admin.hitboxes && this.timers.hit > 0.3) { this.timers.hit = 0; this.drawHitboxes(); }
+    else if (!this.admin.hitboxes && this.hitMesh) { this.scene.remove(this.hitMesh); this.hitMesh.geometry.dispose(); this.hitMesh = null; }
+
     // Doors swing smoothly
-    for (const d of w.doors.values()) {
-      if (d.targetRot === undefined) continue;
-      if (!d.mesh) { d.targetRot = undefined; continue; }   // its house is not loaded right now
+    for (const d of this.swinging) {
+      if (d.targetRot === undefined || Number.isNaN(d.targetRot)) { d.targetRot = undefined; this.swinging.delete(d); continue; }
+      if (!d.mesh) { d.targetRot = undefined; this.swinging.delete(d); continue; }   // its house is not loaded right now
       const diff = d.targetRot - d.mesh.rotation.y;
       d.mesh.rotation.y += diff * Math.min(1, dt * 10);
-      if (Math.abs(diff) < 0.001) { d.mesh.rotation.y = d.targetRot; d.targetRot = undefined; }
+      if (Math.abs(diff) < 0.001) { d.mesh.rotation.y = d.targetRot; d.targetRot = undefined; this.swinging.delete(d); }
     }
 
     // TV static
@@ -895,7 +935,8 @@ export class Game {
       this.compass.show(all.some((i) => i.id === 'compass'));
     }
     this.compass.update(p.angle);
-    if (this.timers.stream > 0.35) { this.timers.stream = 0; this.streamBuildings(); this.streamProps(); if (this.pendingLoot) { this.pendingLoot = false; this.spawnPendingLoot(); } }
+    this.streamBuildings(this.player.vehicle ? 3 : 4);
+    if (this.timers.stream > 0.35) { this.timers.stream = 0; this.streamProps(); if (this.pendingLoot) { this.pendingLoot = false; this.spawnPendingLoot(); } }
     this.sea.position.set(Math.round(cam.position.x / 50) * 50, -0.25, Math.round(cam.position.z / 50) * 50);
 
     // Interaction target
@@ -952,10 +993,8 @@ export class Game {
     this.frames = (this.frames || 0) + 1;
     if (this.timers.fps > 0.5) { c.setFps(Math.round(this.frames / this.timers.fps)); this.timers.fps = 0; this.frames = 0; }
 
-    this.renderer.clear();
-    this.renderer.render(this.scene, cam);
-    this.renderer.clearDepth();
-    this.renderer.render(this.combat.vmScene, cam);
+    this.grade.mat.uniforms.exposure.value = this.renderer.toneMappingExposure;
+    this.grade.render(this.scene, this.combat.vmScene, cam);
   }
 
   wearClothes(dt, moving, running) {

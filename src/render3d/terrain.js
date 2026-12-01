@@ -27,7 +27,13 @@ function material() {
       sh.fragmentShader.replace('#include <map_fragment>', `
         vec2 p = vW.xz;
         float macro = texture2D(tG2, p * 0.011).g;
-        vec3 g = mix(texture2D(tG, p * 0.21).rgb, texture2D(tG2, p * 0.16).rgb, smoothstep(0.25, 0.55, macro));
+        // the grass photos are brown/tan: keep their detail (brightness) but give them
+        // the colour of real meadow grass - muted olive green, with drier yellow patches
+        const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
+        vec3 g1 = texture2D(tG, p * 0.21).rgb, g2 = texture2D(tG2, p * 0.16).rgb;
+        g1 = vec3(0.105, 0.135, 0.045) * (dot(g1, LW) / 0.052);
+        g2 = vec3(0.15, 0.15, 0.065) * (dot(g2, LW) / 0.235);
+        vec3 g = mix(g1, g2, smoothstep(0.35, 0.65, macro) * 0.6);
         g *= 0.85 + 0.3 * texture2D(tF2, p * 0.007).g;
         vec3 f = mix(texture2D(tF, p * 0.19).rgb, texture2D(tF2, p * 0.14).rgb, smoothstep(0.2, 0.6, texture2D(tF2, p * 0.009).r));
         vec3 d = texture2D(tD, p * 0.24).rgb;

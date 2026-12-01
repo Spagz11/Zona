@@ -28,6 +28,53 @@ export function tube(m, mat, a, b, r, col, n = 8) {
 }
 
 export const PROPS = {
+  // HESCO barrier: four wire-mesh baskets filled with earth
+  hesco: {
+    rects: [[-2.2, -0.55, 2.2, 0.55, 1.4]],
+    build(m) {
+      const tan = C('#9c8a64'), wire = C('#5a5a52');
+      for (let i = 0; i < 4; i++) {
+        const x = -2.2 + i * 1.1;
+        m.box(MAT.canvas, x + 0.02, 0, -0.55, x + 1.08, 1.37, 0.55, tan.map((v) => v * (0.92 + (i % 2) * 0.1)));
+        for (const y of [0.35, 0.7, 1.05]) { m.box('grit', x, y, -0.565, x + 1.1, y + 0.02, -0.55, wire); m.box('grit', x, y, 0.55, x + 1.1, y + 0.02, 0.565, wire); }
+        for (const xx of [0.0, 0.37, 0.73]) { m.box('grit', x + xx, 0, -0.565, x + xx + 0.02, 1.38, -0.55, wire); m.box('grit', x + xx, 0, 0.55, x + xx + 0.02, 1.38, 0.565, wire); }
+        m.box(MAT.canvas, x + 0.05, 1.37, -0.5, x + 1.05, 1.42, 0.5, C('#6a5a3e'));
+      }
+    },
+  },
+  // Czech hedgehog anti-vehicle obstacle
+  hedgehog: {
+    rects: [[-0.7, -0.7, 0.7, 0.7, 1.2]],
+    build(m) {
+      const s = C('#3a3430');
+      strut(m, MAT.car, [-0.75, 0.05, -0.4], [0.75, 1.2, 0.4], 0.07, s);
+      strut(m, MAT.car, [0.75, 0.05, -0.4], [-0.75, 1.2, 0.4], 0.07, s);
+      strut(m, MAT.car, [0, 0.05, 0.8], [0, 1.2, -0.8], 0.07, s);
+    },
+  },
+  // portable floodlight mast with a generator
+  floodlight: {
+    rects: [[-0.9, -0.6, 0.9, 0.6, 7]],
+    build(m) {
+      const y = C('#c8a030'), dk = C('#2a2a28');
+      m.box(MAT.car, -0.9, 0.25, -0.6, 0.9, 1.1, 0.6, y);
+      for (const x of [-0.6, 0.6]) rot(m, 0, 0, Math.PI / 2, x, 0.25, 0.62, () => m.cyl('grit', 0, -0.06, 0, 0.25, 0.06, 0.25, 8, dk));
+      m.box(MAT.car, -0.06, 1.1, -0.06, 0.06, 7, 0.06, C('#9a9a94'));
+      m.box(MAT.car, -1.0, 6.8, -0.1, 1.0, 6.9, 0.1, C('#9a9a94'));
+      for (const x of [-0.8, -0.27, 0.27, 0.8]) { m.box(MAT.car, x - 0.2, 6.9, -0.2, x + 0.2, 7.3, 0.1, dk); m.box('grit', x - 0.16, 6.95, -0.21, x + 0.16, 7.25, -0.2, C('#f0ecd8')); }
+    },
+  },
+  // body bag (the field hospital is overwhelmed)
+  bodybag: {
+    rects: [],
+    build(m) { m.box(MAT.gunPoly, -0.28, 0, -0.95, 0.28, 0.22, 0.95, C('#1c1e1c')); m.box(MAT.gunPoly, -0.02, 0.22, -0.9, 0.02, 0.23, 0.9, C('#7a7a74')); },
+  },
+  // stretcher / camp cot outside
+  stretcher: {
+    rects: [],
+    build(m) { m.box(MAT.canvas, -0.3, 0.45, -1, 0.3, 0.5, 1, C('#5a6a4a')); for (const [x, z] of [[-0.28, -0.95], [0.28, -0.95], [-0.28, 0.95], [0.28, 0.95]]) m.box('grit', x - 0.02, 0, z - 0.02, x + 0.02, 0.45, z + 0.02, C('#3a3a38')); },
+  },
+
   // Harbour crane on rails: portal legs, slewing cab, long lattice jib
   crane: {
     rects: [[-4.5, -4.5, -3.3, -3.3, 30], [3.3, -4.5, 4.5, -3.3, 30], [-4.5, 3.3, -3.3, 4.5, 30], [3.3, 3.3, 4.5, 4.5, 30]],

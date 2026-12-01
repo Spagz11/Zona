@@ -485,3 +485,19 @@ add('huntLodge', { wall: 0, floor: 5, floor2: 5, roofs: ['metal_rust', 'shingle'
   'WA..W.T.G',
   'WWWWWDWWW',
 ] });
+
+// Field hospital: a big white tent with rows of beds (red crosses outside)
+add('fieldHospital', { wall: 6, floor: 7, floor2: 7, roofs: ['canvas_white'], storeys: 1, special: 'redcross', rows: [
+  'WWWWWWWWWWWW',
+  'WBb......BbW',
+  'W..........W',
+  'WBb..TT..BbW',
+  'W....hh....W',
+  'WBb......BbW',
+  'W..........W',
+  'WBb..LL..BbW',
+  'W..........W',
+  'WBb......BbW',
+  'W..x....x..W',
+  'WWWWWDDWWWWW',
+] });

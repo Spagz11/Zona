@@ -147,8 +147,8 @@ function grassBlades(seed, dry) {
   for (let i = 0; i < 70; i++) {
     const x = 4 + rand() * 120, h = 40 + rand() * 85, lean = (rand() - 0.5) * 30;
     const g = ctx.createLinearGradient(0, 128, 0, 128 - h);
-    const top = dry && rand() < 0.5 ? '#b8a868' : ['#7a9a4a', '#8aa856', '#6a8a3e', '#9ab060'][Math.floor(rand() * 4)];
-    g.addColorStop(0, '#2e4220'); g.addColorStop(1, top);
+    const top = dry && rand() < 0.5 ? '#a49660' : ['#6c7f3e', '#788c46', '#5e7336', '#83924c'][Math.floor(rand() * 4)];
+    g.addColorStop(0, '#2c3a1e'); g.addColorStop(1, top);
     ctx.strokeStyle = g; ctx.lineWidth = 1.5 + rand() * 1.5;
     ctx.beginPath(); ctx.moveTo(x, 128); ctx.quadraticCurveTo(x + lean * 0.3, 128 - h * 0.6, x + lean, 128 - h); ctx.stroke();
   }

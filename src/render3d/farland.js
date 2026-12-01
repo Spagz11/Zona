@@ -49,7 +49,7 @@ export class FarLand {
     const ov = this.ov, N = ov.N, P = this.plan;
     const small = document.createElement('canvas'); small.width = small.height = N;
     const sc = small.getContext('2d'), img = sc.createImageData(N, N);
-    const grass = [104, 112, 64], meadow = [126, 120, 72], forest = [40, 54, 30], sand = [176, 160, 120], sea = [52, 70, 76];
+    const grass = [92, 106, 58], meadow = [112, 114, 66], forest = [38, 50, 30], sand = [176, 160, 120], sea = [52, 70, 76];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const k = y * N + x, h = ov.h[k], f = ov.f[k];
       const wx = (x + 0.5) * OV_CELL, wz = (y + 0.5) * OV_CELL;

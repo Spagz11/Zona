@@ -409,7 +409,7 @@ export function buildPlan(seed = 1986) {
     const t = rand(), x = ax + (bx - ax) * t, z = az + (bz - az) * t;
     const ang = Math.atan2(bz - az, bx - ax);
     const off = (rand() < 0.5 ? -1 : 1) * (r.w * 0.5 + 0.6);
-    P.cars.push({ x: x - Math.sin(ang) * off, y: z + Math.cos(ang) * off, angle: 90 - ang * 180 / Math.PI + (rand() - 0.5) * 20, variant: Math.floor(rand() * 7) });
+    P.cars.push({ x: x - Math.sin(ang) * off, y: z + Math.cos(ang) * off, angle: ang * 180 / Math.PI - 90 + (rand() - 0.5) * 20, variant: Math.floor(rand() * 7) });
   }
   const doorsArr = [...P.doors.values()];
   P.cars = P.cars.filter((c) => !doorsArr.some((d) => Math.abs(d.tx - c.x) < 6 && Math.abs(d.ty - c.y) < 6 && Math.hypot(d.tx + 0.5 - c.x, d.ty + 0.5 - c.y) < 4.5)
@@ -687,6 +687,80 @@ function airfield(ctx, s) {
   for (let i = 0; i < 6; i++) P.containers.push({ x: ax1 + 40 + i * 7, z: az0 + 55, rot: 1, color: ['#5a6a4a', '#6a6a60'][i % 2] });
   P.stands.push({ x: ax1 + 100, z: tz + 30, angle: Math.PI / 2, height: 6, tower: true });
   P.stands.push({ x: ax0 - 20, z: tz + 30, angle: Math.PI / 2, height: 6, tower: true });
+  // ---- Since the outbreak: the airfield is an army base with a field hospital ----------
+  const gX = Math.floor(s.gate[0]), fz0b = rz - 510;
+  const hesco = (x, z, a = 0) => P.props.push({ type: 'hesco', x, z, a });
+  const hescoLine = (ax, az, bx, bz, gaps = []) => {
+    const L = Math.hypot(bx - ax, bz - az), n = Math.floor(L / 4.4), a = Math.atan2(bz - az, bx - ax);
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (gaps.some(([gx, gz]) => Math.hypot(gx - x, gz - z) < 5)) continue; hesco(x, z, a); }
+  };
+  const flood = (x, z) => P.props.push({ type: 'floodlight', x, z, a: 0 });
+  const tower = (x, z, a) => P.stands.push({ x, z, angle: a, height: 5, tower: true });
+  const truck = (x, z, a = 0) => P.cars.push({ x, y: z, angle: a, variant: 6, military: true });
+  // entrance: chicane of HESCO and barriers, bunkers either side, hedgehogs outside the fence
+  const ez = fz0b + 6;
+  for (let i = 0; i < 4; i++) hesco(gX - 7 + (i % 2) * 6, ez + 10 + i * 7, 0);
+  hescoLine(gX - 30, ez + 2, gX - 8, ez + 2); hescoLine(gX + 8, ez + 2, gX + 30, ez + 2);
+  addBuilding(s, 'guardHut', gX - 14, ez + 6, 0); addBuilding(s, 'guardHut', gX + 10, ez + 6, 0);
+  P.sandbags.push({ x: gX - 10, z: ez - 1, len: 4, angle: 0 }, { x: gX + 10, z: ez - 1, len: 4, angle: 0 });
+  P.barriers.push({ x: gX - 2, z: ez + 4, angle: 0 }, { x: gX + 3, z: ez + 18, angle: 0 });
+  tower(gX - 26, ez + 8, -Math.PI / 2); tower(gX + 26, ez + 8, -Math.PI / 2);
+  for (let i = 0; i < 10; i++) P.props.push({ type: 'hedgehog', x: gX - 45 + i * 10 + (i % 2) * 3, z: fz0b - 12 - (i % 3) * 4, a: i * 0.7 });
+  flood(gX - 18, ez + 20); flood(gX + 18, ez + 20);
+  // army camp west of the gate: tent city, barracks, HQ and a vehicle park inside a HESCO wall
+  const cx1 = gX - 40, cx0 = cx1 - 520, cz0 = fz0b + 14, cz1 = rz - 340;
+  hescoLine(cx0, cz0, cx1, cz0); hescoLine(cx0, cz1, cx1, cz1, [[cx1 - 60, cz1]]); hescoLine(cx0, cz0, cx0, cz1); hescoLine(cx1, cz0, cx1, cz1, [[cx1, (cz0 + cz1) / 2]]);
+  // gravel lanes between the rows of tents
+  for (let j = 0; j < 6; j++) P.groundOps.push({ x0: cx0 + 8, y0: cz0 + 8 + j * 11, x1: cx0 + 190, y1: cz0 + 11 + j * 11, g: 'gravel' });
+  P.groundOps.push({ x0: cx0 + 8, y0: cz0 + 140, x1: cx1 - 8, y1: cz0 + 146, g: 'gravel' });
+  P.groundOps.push({ x0: cx0 + 240, y0: cz0 + 8, x1: cx0 + 330, y1: cz0 + 60, g: 'gravel' });
+  for (let i = 0; i < 14; i++) for (let j = 0; j < 5; j++) {
+    if (rand() < 0.08) continue;
+    addBuilding(s, 'tent', cx0 + 10 + i * 13, cz0 + 12 + j * 11, 0);
+  }
+  for (let i = 0; i < 6; i++) addBuilding(s, 'medTent', cx0 + 10 + i * 12, cz0 + 72, 0);
+  addBuilding(s, 'barracks', cx0 + 10, cz0 + 90, 0); addBuilding(s, 'barracks', cx0 + 36, cz0 + 90, 0); addBuilding(s, 'barracks', cx0 + 62, cz0 + 90, 0);
+  addBuilding(s, 'hq', cx0 + 92, cz0 + 90, 0); addBuilding(s, 'messHall', cx0 + 110, cz0 + 88, 0);
+  addBuilding(s, 'warehouse', cx0 + 132, cz0 + 88, 0); addBuilding(s, 'warehouse', cx0 + 150, cz0 + 88, 0);
+  addBuilding(s, 'garages', cx0 + 200, cz0 + 92, 0);
+  P.flags.push({ x: cx0 + 100, z: cz0 + 125 });
+  for (let i = 0; i < 8; i++) truck(cx0 + 250 + i * 6, cz0 + 22);
+  for (let i = 0; i < 6; i++) P.cars.push({ x: cx0 + 250 + i * 7, y: cz0 + 40, angle: 0, variant: 6, military: true, van: true });
+  for (let i = 0; i < 10; i++) P.containers.push({ x: cx0 + 330 + (i % 5) * 7, z: cz0 + 15 + Math.floor(i / 5) * 4, rot: 1, color: ['#5a6a4a', '#6a6a60', '#4a5a3a'][i % 3] });
+  for (let i = 0; i < 6; i++) P.tanks.push({ x: cx0 + 420, z: cz0 + 12 + i * 4 });
+  for (let i = 0; i < 6; i++) flood(cx0 + 40 + i * 120, cz0 + 70);
+  tower(cx0 + 4, cz0 + 4, Math.PI * 0.25); tower(cx0 + 4, cz1 - 4, -Math.PI * 0.25); tower(cx1 - 6, cz0 + 4, Math.PI * 0.75);
+  P.decals.push({ type: 'helipad', x: cx0 + 470, y: cz0 + 70 });
+  // field hospital east of the gate: white ward tents, medical tents, ambulances, a helipad
+  const hx0 = gX + 40, hx1 = gX + 260, hz0 = fz0b + 14, hz1 = rz - 340;
+  P.fences.push([hx0, hz0, hx1, hz0, []], [hx0, hz1, hx1, hz1, [[hx0 + 40, hz1], [hx0 + 41, hz1], [hx0 + 42, hz1], [hx0 + 43, hz1]]], [hx0, hz0, hx0, hz1, [[hx0, hz0 + 50], [hx0, hz0 + 51], [hx0, hz0 + 52], [hx0, hz0 + 53]]], [hx1, hz0, hx1, hz1, []]);
+  P.groundOps.push({ x0: hx0 + 6, y0: hz0 + 30, x1: hx1 - 6, y1: hz0 + 33, g: 'gravel' }, { x0: hx0 + 6, y0: hz0 + 54, x1: hx1 - 6, y1: hz0 + 57, g: 'gravel' });
+  for (let i = 0; i < 6; i++) addBuilding(s, 'fieldHospital', hx0 + 14 + (i % 3) * 22, hz0 + 10 + Math.floor(i / 3) * 22, 0);
+  for (let i = 0; i < 4; i++) addBuilding(s, 'medTent', hx0 + 86 + i * 12, hz0 + 12, 0);
+  for (let i = 0; i < 5; i++) P.cars.push({ x: hx0 + 92 + i * 6, y: hz0 + 34, angle: 0, variant: 6, military: true, van: true, ambulance: true });
+  P.decals.push({ type: 'helipad', x: hx0 + 160, y: hz0 + 40 });
+  P.props.push({ type: 'heli', x: hx0 + 200, z: hz0 + 60, a: 1.2 });
+  // the morgue row: body bags and stretchers outside the last tents
+  for (let i = 0; i < 18; i++) P.props.push({ type: 'bodybag', x: hx0 + 90 + (i % 9) * 1.4, z: hz0 + 52 + Math.floor(i / 9) * 2.6, a: 0 });
+  for (let i = 0; i < 6; i++) P.props.push({ type: 'stretcher', x: hx0 + 120 + i * 1.6, z: hz0 + 52, a: 0 });
+  for (let i = 0; i < 4; i++) P.containers.push({ x: hx0 + 230, z: hz0 + 10 + i * 4, rot: 1, color: '#d8d8d0' });
+  for (let i = 0; i < 4; i++) flood(hx0 + 20 + i * 60, hz0 + 75);
+  tower(hx1 - 5, hz0 + 5, Math.PI * 0.75); tower(hx1 - 5, hz1 - 5, -Math.PI * 0.75);
+  // quarantine: a fenced pen of tents ringed with HESCO
+  const qx0 = hx1 + 40, qx1 = hx1 + 160, qz0 = fz0b + 20, qz1 = rz - 360;
+  P.fences.push([qx0, qz0, qx1, qz0, []], [qx0, qz1, qx1, qz1, [[qx0 + 10, qz1], [qx0 + 11, qz1]]], [qx0, qz0, qx0, qz1, []], [qx1, qz0, qx1, qz1, []]);
+  hescoLine(qx0 - 4, qz0 - 4, qx1 + 4, qz0 - 4); hescoLine(qx0 - 4, qz0 - 4, qx0 - 4, qz1 + 4); hescoLine(qx1 + 4, qz0 - 4, qx1 + 4, qz1 + 4);
+  for (let i = 0; i < 8; i++) addBuilding(s, 'tent', qx0 + 8 + (i % 4) * 26, qz0 + 10 + Math.floor(i / 4) * 40, 0);
+  for (let i = 0; i < 10; i++) P.props.push({ type: 'bodybag', x: qx0 + 20 + i * 1.4, z: qz1 - 8, a: 0 });
+  tower(qx0 + 3, qz0 + 3, Math.PI * 0.25);
+  // the runway is blocked against landings: hedgehogs, wrecks and HESCO
+  for (const ex of [x0 + 300, x1 - 300]) for (let i = 0; i < 8; i++) P.props.push({ type: 'hedgehog', x: ex + (i % 2) * 6, z: rz - RW / 2 + 3 + i * 6, a: i });
+  for (let i = 0; i < 6; i++) P.cars.push({ x: cx - 600 + i * 220 + rand() * 30, y: rz + (rand() - 0.5) * 30, angle: rand() * 360, variant: 6 + Math.floor(rand() * 2) });
+  hescoLine(ax0 - 30, az0 - 40, ax0 - 30, az1);
+  for (let i = 0; i < 5; i++) flood(ax0 + 40 + i * 120, az0 + 6);
+  P.sandbags.push({ x: ax1 - 50, z: tz - 20, len: 4, angle: 0 }, { x: ax0 + 100, z: tz - 20, len: 4, angle: 0 });
+  s.rects.push([cx0, cz0, qx1 + 10, cz1]);
+
   // perimeter fence with a gate by the road
   const fx0 = x0 - 70, fx1 = x1 + 70, fz0 = rz - 510, fz1 = rz + 80;
   const gx = Math.floor(s.gate[0]), gz = fz0;

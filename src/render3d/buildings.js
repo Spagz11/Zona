@@ -19,12 +19,12 @@ const T = 0.22;                 // wall thickness
 const A = 0.5 - T / 2, B = 0.5 + T / 2;
 const DOOR_H = 2.1;
 
-const WALL_MAT = { [WS.WOOD]: 'wood', [WS.BRICK]: 'brick', [WS.PLASTER]: 'plaster', [WS.PANEL]: 'panel', [WS.CANVAS]: 'canvas', [WS.METAL]: 'metal' };
-const WALL_COL = { [WS.WOOD]: '#e8dccc', [WS.BRICK]: '#ffffff', [WS.PLASTER]: '#f4ece0', [WS.PANEL]: '#f0f0ea', [WS.CANVAS]: '#9aa874', [WS.METAL]: '#b8c4a8' };
+const WALL_MAT = { [WS.WOOD]: 'wood', [WS.BRICK]: 'brick', [WS.PLASTER]: 'plaster', [WS.PANEL]: 'panel', [WS.CANVAS]: 'canvas', [WS.METAL]: 'metal', [WS.TARP]: 'canvas' };
+const WALL_COL = { [WS.WOOD]: '#e8dccc', [WS.BRICK]: '#ffffff', [WS.PLASTER]: '#f4ece0', [WS.PANEL]: '#f0f0ea', [WS.CANVAS]: '#9aa874', [WS.METAL]: '#b8c4a8', [WS.TARP]: '#ffffff' };
 // Colour corrections (linear) so each wall texture averages out to the real thing:
 // weathered timber, red Russian brick, cream plaster, light grey concrete panels,
 // olive army canvas, grey-green corrugated steel
-const WALL_TINT = { [WS.WOOD]: [0.92, 0.781, 0.681], [WS.BRICK]: [0.893, 0.423, 0.336], [WS.PLASTER]: [3.47, 3.681, 3.855], [WS.PANEL]: [1.587, 2.061, 2.595], [WS.CANVAS]: [0.466, 0.707, 0.649], [WS.METAL]: [2.212, 2.443, 2.202] };
+const WALL_TINT = { [WS.WOOD]: [0.92, 0.781, 0.681], [WS.BRICK]: [0.893, 0.423, 0.336], [WS.PLASTER]: [3.47, 3.681, 3.855], [WS.PANEL]: [1.587, 2.061, 2.595], [WS.CANVAS]: [0.466, 0.707, 0.649], [WS.METAL]: [2.212, 2.443, 2.202], [WS.TARP]: [2.9, 3.3, 4.4] };
 // plaster comes in a few colours: cream, white, pale yellow, pale blue, pale green
 const PLASTER_VAR = [[1, 1, 1], [1.08, 1.08, 1.12], [1.1, 1.0, 0.72], [0.85, 0.95, 1.12], [0.9, 1.02, 0.88]];
 export function wallColor(style, seed = 0) {
@@ -34,7 +34,7 @@ export function wallColor(style, seed = 0) {
 }
 const ROOF = {
   metal_rust: { mat: 'roof_rust', col: '#ffffff' }, metal_green: { mat: 'metal', col: '#c4d8b0' },
-  slate: { mat: 'slate', col: '#ffffff' }, shingle: { mat: 'shingle', col: '#ffffff' }, flat: { mat: 'tar', col: '#ffffff' }, canvas: { mat: 'canvas', col: '#8a9868' },
+  slate: { mat: 'slate', col: '#ffffff' }, shingle: { mat: 'shingle', col: '#ffffff' }, flat: { mat: 'tar', col: '#ffffff' }, canvas: { mat: 'canvas', tint: [0.47, 0.7, 0.65] }, canvas_white: { mat: 'canvas', tint: [2.7, 3.1, 4.1] },
 };
 
 // Height of the top surface of each kind of furniture (for placing loot)
@@ -197,7 +197,7 @@ export function buildDoor(w, d, fy) {
 
 function roof(m, b, top, rand) {
   const style = ROOF[b.roofStyle] || ROOF.metal_rust;
-  const col = color(style.col);
+  const col = style.tint || color(style.col);
   const o = 0.35; // overhang
   const x0 = b.x - o, x1 = b.x + b.w + o, z0 = b.y - o, z1 = b.y + b.h + o;
   if (b.roofStyle === 'flat') {
@@ -516,6 +516,16 @@ function special(m, b, top, rand) {
     m.box('plaster', tx - 2.2, tb + th, tz - 2.2, tx + 2.2, tb + th + 0.3, tz + 2.2, color('#e0d8c8'));
     m.cyl('metal', tx, tb + th + 0.3, tz, 1.9, tb + th + 3.6, 0.25, 8, domeCol);
     onion(m, tx, tb + th + 3.4, tz, 0.75, gold);
+    return;
+  }
+  if (sp === 'redcross') {
+    // red crosses on all four walls of the hospital tent
+    const red = color('#b0201a'), y = top - 1.3;
+    for (const [px, pz, nx, nz] of [[cx, b.y - 0.02, 0, -1], [cx, b.y + b.h + 0.02, 0, 1], [b.x - 0.02, cz, -1, 0], [b.x + b.w + 0.02, cz, 1, 0]]) {
+      const t = 0.03;
+      if (nz) { m.box('grit', px - 0.9, y - 0.3, pz - t, px + 0.9, y + 0.3, pz + t, red); m.box('grit', px - 0.3, y - 0.9, pz - t, px + 0.3, y + 0.9, pz + t, red); }
+      else { m.box('grit', px - t, y - 0.3, pz - 0.9, px + t, y + 0.3, pz + 0.9, red); m.box('grit', px - t, y - 0.9, pz - 0.3, px + t, y + 0.9, pz + 0.3, red); }
+    }
     return;
   }
   if (sp === 'chapel') { onion(m, cx, top + Math.min(2.6, Math.min(b.w, b.h) * 0.38) - 0.2, cz, 0.9, domeCol); return; }

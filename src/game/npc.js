@@ -8,6 +8,7 @@
 //   reloads, and drops their gear when killed.
 
 import * as THREE from '../../lib/three.module.min.js';
+import { G } from '../world/tiles.js';
 import { buildHumanoid, pose } from '../render3d/humanoid.js';
 import { worldGun } from '../render3d/viewmodel.js';
 import { Item } from '../items/inventory.js';
@@ -329,7 +330,7 @@ export class People {
     const n = new NPC(this, faction, x, z);
     n.group = grp; n.leader = n;
     const ri = this.game.world.plan.roadInfo(x, z);
-    if (ri) { n.route = ri.seg.road; n.routeIdx = 0; n.routeDir = 1; }
+    if (ri) { n.route = ri.seg.road; let bd = Infinity; n.route.pts.forEach(([px, pz], i) => { const dd = Math.hypot(px - x, pz - z); if (dd < bd) { bd = dd; n.routeIdx = i; } }); n.routeDir = Math.random() < 0.5 ? 1 : -1; }
     this.list.push(n);
     return n;
   }
@@ -345,20 +346,36 @@ export class People {
         const tx = Math.floor(x), ty = Math.floor(y);
         if (!w.ready(x, y) || w.isSolid(tx, ty)) continue;
         const gr = w.ground[w.idx(tx, ty)];
-        if (gr === 2 || gr === 4 || gr === 3) return { x, y };
+        if (gr === G.GRAVEL || gr === G.CONCRETE || gr === G.ASPHALT) return { x, y };
       }
       return { x: n.x, y: n.y };
     }
     // follow the road you're on, one bend at a time
     if (n.faction === 'bandit' && n.leader && !n.leader.dead && n.leader !== n) return { x: n.leader.x + (Math.random() - 0.5) * 6, y: n.leader.y + (Math.random() - 0.5) * 6 };
     if (n.route) {
-      const pts = n.route.pts;
+      let pts = n.route.pts;
       n.routeIdx += n.routeDir;
-      if (n.routeIdx < 0 || n.routeIdx >= pts.length) { n.routeDir *= -1; n.routeIdx += n.routeDir * 2; }
+      if (n.routeIdx < 0 || n.routeIdx >= pts.length) {
+        // end of this stretch: turn onto a road that joins here (or turn back)
+        const [ex, ez] = pts[Math.max(0, Math.min(pts.length - 1, n.routeIdx - n.routeDir))];
+        const P = w.plan, options = [];
+        for (const r of P.roads) {
+          if (r === n.route || r.street && Math.random() < 0.5) continue;
+          for (let i = 0; i < r.pts.length; i += 2) if (Math.abs(r.pts[i][0] - ex) < 18 && Math.abs(r.pts[i][1] - ez) < 18) { options.push([r, i]); break; }
+        }
+        if (options.length) {
+          const [r, i] = options[Math.floor(Math.random() * options.length)];
+          n.route = r; pts = r.pts; n.routeIdx = i;
+          n.routeDir = i < 2 ? 1 : i > pts.length - 3 ? -1 : (Math.random() < 0.5 ? 1 : -1);
+        } else { n.routeDir *= -1; n.routeIdx += n.routeDir * 2; }
+      }
       n.routeIdx = Math.max(0, Math.min(pts.length - 1, n.routeIdx));
       const [x, y] = pts[n.routeIdx];
-      const side = n.faction === 'bandit' ? 0 : (n.routeDir > 0 ? 1 : -1) * (n.route.w / 2 + 1);
-      return { x: x + side * 0.7, y: y + side * 0.7 };
+      // keep to the right-hand side of the road, relative to the direction of travel
+      const [nx2, ny2] = pts[Math.max(0, Math.min(pts.length - 1, n.routeIdx + n.routeDir))];
+      const dx = nx2 - x, dy = ny2 - y, L = Math.hypot(dx, dy) || 1;
+      const off = n.faction === 'bandit' ? 0 : n.route.w / 2 + 0.8;
+      return { x: x - (dy / L) * off, y: y + (dx / L) * off };
     }
     return { x: n.x + (Math.random() - 0.5) * 20, y: n.y + (Math.random() - 0.5) * 20 };
   }

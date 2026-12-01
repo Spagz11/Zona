@@ -36,7 +36,7 @@ export class Admin {
     $('admin-body').innerHTML = `
       <p class="hint">Position ${p.x.toFixed(0)}, ${p.y.toFixed(0)} · ${nearest ? `${Math.round(nearest.d)} m from ${nearest.s.name}` : ''} · ${g.env.clockLabel()} · ${g.env.state} · loot zone: ${ZONES[zoneOf(p.x, p.y)].name} (${ZONES[zoneOf(p.x, p.y)].desc}) · areas loaded ${w.pages.size}</p>
       <h3>Player</h3>
-      <div class="admin-row">${toggle('god', 'God mode')}${toggle('infAmmo', 'Infinite ammo')}${toggle('invisible', 'Invisible to AI')}
+      <div class="admin-row">${toggle('god', 'God mode')}${toggle('infAmmo', 'Infinite ammo')}${toggle('invisible', 'Invisible to AI')}${toggle('hitboxes', 'Show hitboxes')}
         <button class="tog ${a.speed > 1 ? 'on' : ''}" data-act="speed">Speed ×${a.speed}</button>
         <button data-act="heal">Heal &amp; feed</button><button data-act="kill">Kill nearby</button></div>
       <h3>Vehicles</h3>
