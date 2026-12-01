@@ -52,7 +52,7 @@ function spruce(rand, lod) {
   const m = new Mesher();
   const H = 10 + rand() * 4;
   trunk(m, MAT.bark_pine, 0.24, 0.06, H, lod ? 7 : 5);
-  const tiers = lod ? 16 : 7, per = lod ? 5 : 4;
+  const tiers = lod ? 18 : 9, per = lod ? 7 : 5;
   for (let i = 0; i < tiers; i++) {
     const t = i / tiers;
     const y = 1.4 + t * (H - 1.9);
@@ -62,7 +62,7 @@ function spruce(rand, lod) {
     for (let k = 0; k < per; k++) {
       const a = (k / per) * Math.PI * 2 + i * 2.4 + rand() * 0.4;
       const tip = [Math.cos(a) * L, y - L * (0.25 + rand() * 0.15), Math.sin(a) * L];
-      card(m, MAT.spruce, [0, y + 0.05, 0], tip, L * 0.12, L * 0.42, [1, 0.25], col, [Math.cos(a) * 0.4, 0.9, Math.sin(a) * 0.4]);
+      card(m, MAT.spruce, [0, y + 0.05, 0], tip, L * 0.16, L * 0.55, [1, 0.25], col, [Math.cos(a) * 0.4, 0.9, Math.sin(a) * 0.4]);
     }
   }
   for (let k = 0; k < 3; k++) { const a = k * 2.1; card(m, MAT.spruce, [0, H - 1.2, 0], [Math.cos(a) * 0.3, H + 0.4, Math.sin(a) * 0.3], 0.15, 0.25, [1, 0], [1.1, 1.2, 1.1], [0, 1, 0]); }
@@ -73,14 +73,14 @@ function pine(rand, lod) {
   const m = new Mesher();
   const H = 11 + rand() * 4;
   trunk(m, MAT.bark_pine, 0.26, 0.1, H - 0.8, lod ? 7 : 5);
-  const n = lod ? 14 : 6;
+  const n = lod ? 26 : 11;
   for (let i = 0; i < n; i++) {
-    const a = rand() * 6.28, d = 0.4 + rand() * 1.6;
-    const y = H - 3 + rand() * 2.8;
+    const a = rand() * 6.28, d = 0.3 + rand() * 1.9;
+    const y = H - 4.2 + rand() * 4;
     if (lod && i < 5) { // short branches out to the tufts
       m.cyl(MAT.bark_pine, 0, y - 0.6, 0, 0.06, y, 0.04, 4, [1, 1, 1], { cap: false });
     }
-    cluster(m, MAT.pine, Math.cos(a) * d, y, Math.sin(a) * d, 1.6 + rand() * 0.8, rand() * 3, [0.9, 1, 0.9], [0, H - 1.5, 0]);
+    cluster(m, MAT.pine, Math.cos(a) * d, y, Math.sin(a) * d, 1.9 + rand() * 0.9, rand() * 3, [0.9, 1, 0.9], [0, H - 1.5, 0]);
   }
   return parts(m);
 }
@@ -97,12 +97,12 @@ function broadleaf(rand, lod, kind) {
     const mat = new THREE.Matrix4().makeRotationZ(0.7).premultiply(new THREE.Matrix4().makeRotationY(a)).setPosition(0, 3.2, 0);
     m.setTransform(mat); m.cyl(MAT.bark, 0, 0, 0, 0.16, 2.4, 0.07, 5, [1, 1, 1], { cap: false }); m.setTransform(null);
   }
-  const n = lod ? (birch ? 16 : 22) : 7;
+  const n = lod ? (birch ? 28 : 36) : 12;
   const mat = birch ? MAT.leaves_birch : (rand() < 0.35 ? MAT.leaves_autumn : MAT.leaves);
   for (let i = 0; i < n; i++) {
     const a = rand() * 6.28, r = Math.sqrt(rand()) * R, y = cy + (rand() - 0.5) * 2 * RY * 0.8;
     const shade = 0.7 + (y - cy + RY) / (2 * RY) * 0.5;
-    cluster(m, mat, Math.cos(a) * r, y, Math.sin(a) * r, (lod ? 1.9 : 2.8) + rand() * 0.8, rand() * 3, [shade, shade, shade], [cx, cy, 0]);
+    cluster(m, mat, Math.cos(a) * r, y, Math.sin(a) * r, (lod ? 2.1 : 3.0) + rand() * 0.9, rand() * 3, [shade, shade, shade], [cx, cy, 0]);
   }
   return parts(m);
 }

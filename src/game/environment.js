@@ -43,8 +43,8 @@ function pick(t) { const e = Object.entries(t), s = e.reduce((a, [, w]) => a + w
 
 const C = (h) => new THREE.Color(h);
 const SKY = {
-  day: { top: C('#5f7f9c'), hor: C('#a4adb2') },
-  grey: { top: C('#737c83'), hor: C('#9a9f99') },
+  day: { top: C('#3a6aa6'), hor: C('#aec4d6') },
+  grey: { top: C('#7a838a'), hor: C('#a2a7a5') },
   dusk: { top: C('#4a5470'), hor: C('#c88a5a') },
   night: { top: C('#05070c'), hor: C('#10141c') },
 };
@@ -60,15 +60,42 @@ export class Environment {
     this.flash = 0;
     const scene = game.scene;
 
-    // Sky dome with a shader gradient
+    // Sky dome: gradient, sun and drifting procedural clouds
     this.skyMat = new THREE.ShaderMaterial({
-      uniforms: { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() } },
-      vertexShader: 'varying float vy; void main(){ vy = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 top; uniform vec3 hor; varying float vy; void main(){ float t = pow(max(vy, 0.0), 0.55); gl_FragColor = vec4(mix(hor, top, t), 1.0); }',
-      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: {
+        top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
+        sunCol: { value: new THREE.Color() }, cloud: { value: 0.5 }, cloudCol: { value: new THREE.Color() }, t: { value: 0 },
+      },
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `
+        uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; uniform float cloud; uniform vec3 cloudCol; uniform float t;
+        varying vec3 vDir;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+        float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+        void main(){
+          vec3 d = normalize(vDir);
+          float up = max(d.y, 0.0);
+          vec3 col = mix(hor, top, pow(up, 0.5));
+          float s = max(dot(d, sunDir), 0.0);
+          col += sunCol * (pow(s, 900.0) * 14.0 + pow(s, 10.0) * 0.22) * (1.0 - cloud * 0.85);
+          if (d.y > 0.0) {
+            vec2 uv = d.xz / (d.y + 0.12) * 1.3 + vec2(t * 0.004, t * 0.0015);
+            float n = fbm(uv);
+            float cover = smoothstep(1.0 - cloud - 0.12, 1.0 - cloud + 0.3, n);
+            float lit = 0.75 + 0.35 * pow(s, 4.0) + 0.25 * (n - 0.5);
+            col = mix(col, cloudCol * lit, cover * smoothstep(0.0, 0.18, d.y) * 0.95);
+          }
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
     });
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(420, 16, 12), this.skyMat);
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), this.skyMat);
     this.sky.renderOrder = -2;
+    this.sky.frustumCulled = false;
     scene.add(this.sky);
 
     // Stars
@@ -101,6 +128,9 @@ export class Environment {
 
     this.update(0);
   }
+
+  // jump straight to a weather (admin tools)
+  setWeather(state) { this.state = state; this.cur = { ...WEATHER[state] }; this.weatherT = 900; this.update(0); }
 
   get clock() { return clockAt(this.time); }
   clockLabel() { return clockString(this.time); }
@@ -151,8 +181,14 @@ export class Environment {
     const hor = SKY.night.hor.clone().lerp(baseH, day).lerp(SKY.dusk.hor, dusk * 0.6 * (1 - cloud * 0.6));
     if (fog > 0.3) hor.lerp(top.clone().lerp(hor, 0.7), 0);
     if (this.flash > 0) { top.lerp(C('#c8d0e0'), this.flash); hor.lerp(C('#d8dce8'), this.flash); }
-    this.skyMat.uniforms.top.value.copy(top);
-    this.skyMat.uniforms.hor.value.copy(hor);
+    const U = this.skyMat.uniforms;
+    U.top.value.copy(top);
+    U.hor.value.copy(hor);
+    U.sunDir.value.copy(this.sunDir);
+    U.sunCol.value.setRGB(1, 0.85 + 0.15 * (1 - dusk), 0.7 + 0.3 * (1 - dusk)).multiplyScalar(day);
+    U.cloud.value = Math.min(1, cloud * 1.05 + 0.05);
+    U.cloudCol.value.copy(C('#e8eaec').lerp(C('#8a9096'), cloud * 0.8)).lerp(C('#e0a070'), dusk * 0.35).multiplyScalar(0.04 + 0.96 * day);
+    U.t.value = this.time;
     g.scene.fog.color.copy(hor).multiplyScalar(0.94);
     g.scene.background = hor;
     this.stars.material.opacity = (1 - day) * (1 - cloud) * 0.9;
@@ -169,8 +205,9 @@ export class Environment {
     g.hemi.groundColor.copy(C('#8a826c').lerp(C('#1a1c22'), 1 - day));
     if (g.ambientLight) g.ambientLight.intensity = 0.06 + day * (0.35 + cloud * 0.15);
 
-    // Fog closes in with fog, rain and darkness
-    this.visibility = (1 - fog * 0.72 - rain * 0.2) * 1.35;
+    // How far you can see (metres): haze thickens with cloud, fog, rain and darkness
+    this.viewDist = Math.max(35, (1700 - cloud * 800) * Math.pow(1 - Math.min(0.97, fog), 1.6) * (1 - rain * 0.45) * (0.3 + 0.7 * day));
+    this.visibility = Math.min(1.35, this.viewDist / 400);
 
     // Wind for trees and grass
     shared.wind.value = wind;

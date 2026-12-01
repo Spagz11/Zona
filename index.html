@@ -29,6 +29,9 @@
     <div id="reddot" class="hidden"></div>
     <div id="target-label"></div>
     <div id="ammo"></div>
+    <div id="flight" class="hidden"></div>
+    <div id="compass" class="hidden"><canvas width="360" height="34"></canvas></div>
+    <button id="btn-map" class="hud-btn hidden" aria-label="Map"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 2.2 6 2v11.6l-6-2V6.2z"/></svg></button>
 
     <button id="btn-settings" class="hud-btn top-right" aria-label="Settings">
       <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
@@ -121,6 +124,13 @@
       <div id="admin-body"></div>
       <div class="panel-buttons"><button id="btn-close-admin" class="primary">Close</button></div>
     </div>
+  </div>
+
+  <!-- Paper map -->
+  <div id="mapview" class="hidden">
+    <canvas id="map-canvas"></canvas>
+    <div class="map-btns"><button id="btn-map-me">Find me</button><button id="btn-map-close">Close</button></div>
+    <div class="map-note" id="map-note"></div>
   </div>
 
   <!-- Death -->

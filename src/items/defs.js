@@ -86,6 +86,8 @@ const D = [
   { id: 'kitchen_knife', name: 'Kitchen Knife', cat: 'melee', size: [1, 2], weight: 200, opener: 'knife', repair: 'blade', melee: { dmg: 28, range: 1.5, rate: 0.45 }, icon: { type: 'blade', handle: '#2a2a2a' }, desc: 'Opens cans. Will make a weapon in a pinch.' },
   { id: 'hunting_knife', name: 'Hunting Knife', cat: 'melee', size: [1, 2], weight: 300, opener: 'knife', repair: 'blade', melee: { dmg: 36, range: 1.5, rate: 0.45 }, icon: { type: 'blade', handle: '#6a4a2a', handleLen: 9 }, desc: 'A proper fixed-blade knife.' },
   { id: 'screwdriver', name: 'Screwdriver', cat: 'tool', size: [1, 2], weight: 150, opener: 'rough', repair: 'general', melee: { dmg: 22, range: 1.4, rate: 0.45 }, icon: { type: 'screwdriver' }, desc: 'Can pry open a can, messily.' },
+  { id: 'map', name: 'Map of the Zone', cat: 'tool', size: [2, 2], weight: 80, icon: { type: 'map' }, desc: 'A folded topographic map of the whole region. Tap the map button to read it.' },
+  { id: 'compass', name: 'Compass', cat: 'tool', size: [1, 1], weight: 60, icon: { type: 'compass' }, desc: 'Shows which way you are facing while you carry it.' },
   { id: 'flashlight', name: 'Flashlight', cat: 'tool', size: [1, 2], weight: 300, repair: 'general', battery: true, icon: { type: 'flashlight' }, desc: 'You will need this at night. Hold it and tap the light button.' },
   { id: 'battery', name: '9V Battery', cat: 'tool', size: [1, 1], weight: 50, icon: { type: 'battery' }, desc: 'Powers flashlights.' },
   { id: 'matches', name: 'Matches', cat: 'tool', size: [1, 1], weight: 20, icon: { type: 'matches' }, desc: 'For starting fires.' },

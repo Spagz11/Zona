@@ -229,7 +229,7 @@ class NPC {
     const p = game.player;
     let best = null, bd = Infinity;
     const L = LOADOUT[this.faction];
-    if (!game.isDead && this.hostile && !game.admin.invisible) {
+    if (!game.isDead && this.hostile && !game.unseen) {
       const d = Math.hypot(p.x - this.x, p.y - this.y);
       let range = L.sight * (0.35 + 0.65 * game.env.daylight()) * (0.5 + 0.5 * game.env.visibility);
       if (game.controls.crouch) range *= 0.6;

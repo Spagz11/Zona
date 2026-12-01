@@ -28,6 +28,7 @@ export function writeSave(scene) {
     doors: [...w.doors.entries()].filter(([, d]) => d.open).map(([k]) => k),
     loot: w.buildings.map((b) => b.lootTime ?? null),
     bodies: scene.bodies || [],
+    gyro: scene.gyro ? scene.gyro.toJSON() : null,
     env: scene.env ? scene.env.toJSON() : null,
     lives: scene.lives || 1,
     dead: scene.isDead || false,

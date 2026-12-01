@@ -57,6 +57,12 @@ Also: new buildings (dacha, farmhouse, barak, kolkhoz office, garages; barracks,
 - Bandits and survivors travel along roads, soldiers patrol inside their bases
 - Admin tools (Settings → Admin tools): god mode, infinite ammo, invisibility, speed, teleport, time and weather, spawn people/infected, gear kits, give any item
 
-## Tech
+**Survey update**
+- Single-seat gyrocopter (Settings → Admin tools → Spawn gyrocopter): stick up/down = throttle, left/right = turn, hold ↑ to climb and ↓ to descend, hand button to get in and out
+- Map of the Zone and Compass items: a paper map with forests, contours, roads, buildings, place names and a 1 km grid (drag, pinch, "Find me"); a compass strip at the top of the screen
+- Loot zones: Coast (low tier), Inland (medium), North (high) — rare rifles and scopes mostly far from the sea; zone lines are drawn on the map
+- Blue sky with sun and drifting clouds; weather changes instantly from the admin tools; far landscape so you can see kilometres on clear days
+- Fixes: black cars and wells (colours were being darkened twice), brick-like skin on people, a crash when a door was still swinging as its house unloaded, wells you can drink from, fuller trees
+
 
 Plain HTML + JavaScript modules with [Three.js](https://threejs.org) r160 (vendored in `lib/`). No build step: GitHub Pages serves the repository as-is. All art is generated in code.

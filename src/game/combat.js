@@ -98,7 +98,9 @@ export class Combat {
     const gun = this.gun;
     const stats = gun ? G2.gunStats(gun) : null;
     if (!gun) this.aiming = false;
-    if (game.isDead || game.controls.paused) { this.trigger = false; this.firePressed = false; }
+    if (game.isDead || game.controls.paused || game.player.vehicle) { this.trigger = false; this.firePressed = false; }
+    if (game.player.vehicle) this.aiming = false;
+    this.vmRoot.visible = !game.player.vehicle;
 
     this.cool -= dt;
     // Reloading

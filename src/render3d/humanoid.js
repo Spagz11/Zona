@@ -43,16 +43,16 @@ function buildGeometry(look, key) {
     m.box(MAT.cloth, -0.21, 1.3, -0.125, 0.21, 1.5, 0.125, shirt);             // chest
     m.box(MAT.cloth, -0.24, 1.44, -0.11, 0.24, 1.52, 0.11, dark);              // shoulders
     m.box(MAT.cloth, -0.05, 1.3, -0.128, 0.05, 1.48, -0.12, dark);             // zip / collar
-    cyl(m, 0, 1.5, 1.6, 0.05, 0.05, skin);                                        // neck
+    m.cyl(MAT.skin, 0, 1.5, 0, 0.05, 1.6, 0.05, 7, skin, { cap: true });                                        // neck
     if (look.vest) { m.box(MAT.cloth, -0.215, 1.12, -0.14, 0.215, 1.46, 0.14, C(look.vest)); for (const x of [-0.12, 0.06]) m.box(MAT.cloth, x, 1.16, -0.16, x + 0.07, 1.26, -0.14, C(look.vest).map((v) => v * 0.8)); }
     if (look.backpack) m.box(MAT.cloth, -0.17, 1.1, 0.12, 0.17, 1.48, 0.32, C(look.backpack));
     if (look.zombie) for (let i = 0; i < 3; i++) { const x = -0.15 + rand() * 0.25, y = 1.05 + rand() * 0.35; m.box(MAT.cloth, x, y, -0.128, x + 0.06 + rand() * 0.08, y + 0.05 + rand() * 0.1, -0.12, C('#3a0e0a')); }
   });
   part('head', (m) => {
-    m.blob(MAT.cloth, 0, 1.72, -0.01, 0.105, 0.125, 0.115, skin, rand, 0.06, 1);
+    m.blob(MAT.skin, 0, 1.72, -0.01, 0.105, 0.125, 0.115, skin, rand, 0.06, 1);
     m.box(MAT.cloth, -0.06, 1.72, -0.12, -0.025, 1.745, -0.105, look.zombie ? C('#1a0605') : C('#1e1a16'));
     m.box(MAT.cloth, 0.025, 1.72, -0.12, 0.06, 1.745, -0.105, look.zombie ? C('#1a0605') : C('#1e1a16'));
-    m.box(MAT.cloth, -0.012, 1.68, -0.13, 0.012, 1.715, -0.11, skin.map((v) => v * 0.9));
+    m.box(MAT.skin, -0.012, 1.68, -0.13, 0.012, 1.715, -0.11, skin.map((v) => v * 0.9));
     m.box(MAT.cloth, -0.035, 1.645, -0.122, 0.035, 1.66, -0.112, look.zombie ? C('#2a0806') : skin.map((v) => v * 0.7));
     if (look.helmet) m.blob(MAT.cloth, 0, 1.79, 0, 0.135, 0.09, 0.14, C(look.helmet), rand, 0.03, 1);
     else if (look.hat) m.blob(MAT.cloth, 0, 1.8, 0.01, 0.115, 0.075, 0.12, C(look.hat), rand, 0.05, 1);
@@ -61,26 +61,31 @@ function buildGeometry(look, key) {
   for (const s of ['L', 'R']) {
     const x = s === 'L' ? -0.25 : 0.25;
     part('uArm' + s, (m) => cyl(m, x, 1.17, 1.48, 0.05, 0.06, shirt));
-    part('lArm' + s, (m) => { cyl(m, x, 0.92, 1.17, 0.042, 0.05, look.zombie ? skin : shirt); m.box(MAT.cloth, x - 0.035, 0.8, -0.03, x + 0.035, 0.92, 0.04, look.gloves ? C(look.gloves) : skin); });
+    part('lArm' + s, (m) => { if (look.zombie) m.cyl(MAT.skin, x, 0.92, 0, 0.042, 1.17, 0.05, 7, skin, { cap: true }); else cyl(m, x, 0.92, 1.17, 0.042, 0.05, shirt); m.box(look.gloves ? MAT.cloth : MAT.skin, x - 0.035, 0.8, -0.03, x + 0.035, 0.92, 0.04, look.gloves ? C(look.gloves) : skin); });
     const lx = s === 'L' ? -0.1 : 0.1;
     part('thigh' + s, (m) => cyl(m, lx, 0.5, 0.96, 0.065, 0.085, pants));
     part('shin' + s, (m) => { cyl(m, lx, 0.1, 0.5, 0.055, 0.065, pants); m.box(MAT.cloth, lx - 0.06, 0, -0.15, lx + 0.06, 0.12, 0.07, boots); });
   }
-  // merge into one skinned geometry
-  const arrays = { position: [], normal: [], uv: [], color: [], skinIndex: [], skinWeight: [] };
-  for (const [m, bone] of parts) for (const { geo } of m.geometries()) {
+  // merge into one skinned geometry with two material groups (clothes, skin)
+  const mats = [MAT.cloth, MAT.skin];
+  const A = mats.map(() => ({ position: [], normal: [], uv: [], color: [], skinIndex: [], skinWeight: [] }));
+  for (const [m, bone] of parts) for (const { mat, geo } of m.geometries()) {
+    const arrays = A[mat === MAT.skin ? 1 : 0];
     const n = geo.attributes.position.count;
     for (const a of ['position', 'normal', 'uv', 'color']) arrays[a].push(...geo.attributes[a].array);
     for (let i = 0; i < n; i++) { arrays.skinIndex.push(bone, 0, 0, 0); arrays.skinWeight.push(1, 0, 0, 0); }
     geo.dispose();
   }
+  const cat = (k) => A[0][k].concat(A[1][k]);
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(arrays.position, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(arrays.normal, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(arrays.uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(arrays.color, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(arrays.skinIndex, 4));
-  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(arrays.skinWeight, 4));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(cat('position'), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(cat('normal'), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(cat('uv'), 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cat('color'), 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(cat('skinIndex'), 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(cat('skinWeight'), 4));
+  const n0 = A[0].position.length / 3, n1 = A[1].position.length / 3;
+  g.addGroup(0, n0, 0); g.addGroup(n0, n1, 1);
   g.computeBoundingSphere();
   geoCache.set(key, g);
   return g;
@@ -97,7 +102,7 @@ export function buildHumanoid(look) {
     bones[n] = b;
     if (RIG[n][0]) bones[RIG[n][0]].add(b);
   }
-  const mesh = new THREE.SkinnedMesh(geo, MAT.cloth);
+  const mesh = new THREE.SkinnedMesh(geo, [MAT.cloth, MAT.skin]);
   mesh.add(bones.root);
   mesh.bind(new THREE.Skeleton(NAMES.map((n) => bones[n])));
   mesh.castShadow = true;

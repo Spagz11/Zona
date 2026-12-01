@@ -264,3 +264,37 @@ export function thunder(distance) {
   noise(o, t, dur, { type: 'brown', freq: 400, sweepTo: 80, gain, attack: distance < 400 ? 0.02 : 0.4 });
   if (distance < 500) noise(o, t, 0.4, { freq: 3000, sweepTo: 500, gain: 0.6 });
 }
+
+// ---- Gyrocopter engine: a buzzing two-stroke plus the rotor's whump ----------------
+let eng = null;
+export function engine(pos, throttle, rotor, on) {
+  if (!ctx) return;
+  if (!eng) {
+    const p = ctx.createPanner();
+    p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 6; p.rolloffFactor = 1.0; p.maxDistance = 3000;
+    const g = ctx.createGain(); g.gain.value = 0;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; f.Q.value = 1.5;
+    const o1 = ctx.createOscillator(); o1.type = 'sawtooth';
+    const o2 = ctx.createOscillator(); o2.type = 'square';
+    const og2 = ctx.createGain(); og2.gain.value = 0.35;
+    const n = ctx.createBufferSource(); n.buffer = buffers.brown; n.loop = true;
+    const ng = ctx.createGain(); ng.gain.value = 0.6;
+    // rotor: amplitude wobble
+    const am = ctx.createGain(); am.gain.value = 0.75;
+    const lfo = ctx.createOscillator(); lfo.type = 'sine';
+    const lg = ctx.createGain(); lg.gain.value = 0.25;
+    lfo.connect(lg).connect(am.gain);
+    o1.connect(f); o2.connect(og2).connect(f); n.connect(ng).connect(f);
+    f.connect(am).connect(g).connect(p).connect(master);
+    o1.start(); o2.start(); n.start(); lfo.start();
+    eng = { p, g, f, o1, o2, lfo };
+  }
+  const t = ctx.currentTime;
+  if (eng.p.positionX) { eng.p.positionX.value = pos.x; eng.p.positionY.value = pos.y; eng.p.positionZ.value = pos.z; } else eng.p.setPosition(pos.x, pos.y, pos.z);
+  const fr = 34 + throttle * 62;
+  eng.o1.frequency.setTargetAtTime(fr, t, 0.15);
+  eng.o2.frequency.setTargetAtTime(fr * 1.505, t, 0.15);
+  eng.f.frequency.setTargetAtTime(350 + throttle * 1300, t, 0.2);
+  eng.lfo.frequency.setTargetAtTime(2 + rotor * 6, t, 0.3);
+  eng.g.gain.setTargetAtTime(on ? 0.12 + throttle * 0.22 : 0, t, on ? 0.3 : 0.8);
+}

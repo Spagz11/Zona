@@ -322,3 +322,19 @@ button.ghost { background: transparent; color: var(--muted); border: 1px solid v
 .admin-row button { background: rgba(255,255,255,0.06); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 7px 10px; font-size: 12px; }
 .admin-row button.on { background: rgba(184,196,122,0.3); border-color: var(--accent); }
 #admin-search { width: 100%; margin-bottom: 6px; background: rgba(255,255,255,0.06); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 8px; font-size: 14px; }
+
+/* gyrocopter readout */
+#flight { position: absolute; left: 50%; bottom: calc(14px + var(--safe-b, 0px)); transform: translateX(-50%); padding: 6px 12px; border-radius: 8px;
+  background: rgba(10, 12, 10, 0.55); color: #e8ead8; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
+
+/* compass strip (when you carry a compass) */
+#compass { position: absolute; left: 50%; top: calc(24px + var(--safe-t)); transform: translateX(-50%); pointer-events: none; }
+#compass canvas { width: 250px; height: 24px; display: block; }
+
+/* paper map button and view */
+#btn-map { right: calc(120px + var(--safe-r)) !important; top: calc(10px + var(--safe-t)); width: 42px; height: 42px; }
+#mapview { position: absolute; inset: 0; background: #1a1712; z-index: 30; touch-action: none; }
+#mapview canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#mapview .map-btns { position: absolute; right: calc(12px + var(--safe-r)); top: calc(10px + var(--safe-t)); display: flex; gap: 8px; }
+#mapview .map-btns button { background: rgba(20, 18, 14, 0.8); color: #eee6d0; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 8px 14px; font-size: 14px; }
+#mapview .map-note { position: absolute; left: calc(12px + var(--safe-l, 0px)); bottom: 10px; color: #3a3226; font-size: 12px; background: rgba(232, 224, 200, 0.85); padding: 4px 8px; border-radius: 6px; }

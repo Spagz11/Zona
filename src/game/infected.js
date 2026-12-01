@@ -151,7 +151,7 @@ class Zombie {
     this.senseT -= dt;
     if (this.senseT <= 0) {
       this.senseT = 0.3;
-      if ((player.npc || (!game.isDead && !game.admin.invisible)) && this.canSee(player, dist, game)) {
+      if ((player.npc || (!game.isDead && !game.unseen)) && this.canSee(player, dist, game)) {
         if (this.state !== 'chase') this.chaseTarget();
         this.lastSeen = 0;
         this.target = { x: player.x, y: player.y };

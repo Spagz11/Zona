@@ -3,7 +3,7 @@
 
 import { ITEMS } from '../items/defs.js';
 import { Item } from '../items/inventory.js';
-import { makeLoot } from '../items/loot.js';
+import { makeLoot, zoneOf, ZONES } from '../items/loot.js';
 import { clockAt } from '../game/environment.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,11 +34,13 @@ export class Admin {
     const nearest = w.settlements.reduce((best, s) => { const d = Math.hypot(s.x - p.x, s.z - p.y); return !best || d < best.d ? { s, d } : best; }, null);
     const toggle = (key, label) => `<button class="tog ${a[key] ? 'on' : ''}" data-tog="${key}">${label}</button>`;
     $('admin-body').innerHTML = `
-      <p class="hint">Position ${p.x.toFixed(0)}, ${p.y.toFixed(0)} · ${nearest ? `${Math.round(nearest.d)} m from ${nearest.s.name}` : ''} · ${g.env.clockLabel()} · ${g.env.state} · areas loaded ${w.pages.size}</p>
+      <p class="hint">Position ${p.x.toFixed(0)}, ${p.y.toFixed(0)} · ${nearest ? `${Math.round(nearest.d)} m from ${nearest.s.name}` : ''} · ${g.env.clockLabel()} · ${g.env.state} · loot zone: ${ZONES[zoneOf(p.x, p.y)].name} (${ZONES[zoneOf(p.x, p.y)].desc}) · areas loaded ${w.pages.size}</p>
       <h3>Player</h3>
       <div class="admin-row">${toggle('god', 'God mode')}${toggle('infAmmo', 'Infinite ammo')}${toggle('invisible', 'Invisible to AI')}
         <button class="tog ${a.speed > 1 ? 'on' : ''}" data-act="speed">Speed ×${a.speed}</button>
         <button data-act="heal">Heal &amp; feed</button><button data-act="kill">Kill nearby</button></div>
+      <h3>Vehicles</h3>
+      <div class="admin-row"><button data-act="gyro">Spawn gyrocopter</button><button data-act="mapcompass">Give map &amp; compass</button></div>
       <h3>Teleport</h3>
       <div class="admin-row">${w.settlements.map((s, i) => `<button data-tp="${i}">${s.name}</button>`).join('')}<button data-act="coast">Random coast</button></div>
       <h3>Time &amp; weather</h3>
@@ -77,6 +79,8 @@ export class Admin {
     const g = this.game, a = g.admin, p = g.player, d = b.dataset;
     if (d.tog) a[d.tog] = !a[d.tog];
     else if (d.act === 'speed') a.speed = a.speed === 1 ? 2 : a.speed === 2 ? 4 : 1;
+    else if (d.act === 'gyro') { this.close(); g.spawnGyro(); return; }
+    else if (d.act === 'mapcompass') { this.give('map'); this.give('compass'); g.controls.toast('Added a map and a compass'); }
     else if (d.act === 'heal') Object.assign(g.survival, { health: 100, energy: 100, water: 100, heat: 0, bleed: 0, wet: 0 });
     else if (d.act === 'kill') {
       for (const z of g.infected.list) if (!z.dead && Math.hypot(z.x - p.x, z.y - p.y) < 80) z.damage(999, 'head', p.x, p.y);
@@ -87,7 +91,7 @@ export class Admin {
       const h = +d.time;
       const day = Math.floor(g.env.time / 10800) * 10800;
       g.env.time = day + (h >= 6 && h < 20 ? (h - 6) / 14 * 7200 : 7200 + ((h - 20 + 24) % 24) / 10 * 3600);
-    } else if (d.wx) { g.env.state = d.wx; g.env.weatherT = 900; }
+    } else if (d.wx) g.env.setWeather(d.wx);
     else if (d.ai) {
       const x = p.x + Math.cos(p.angle) * 8, z = p.y + Math.sin(p.angle) * 8;
       if (d.ai === 'zombie') g.infected.spawnAt(x, z); else g.people.spawnAt(d.ai, x, z);

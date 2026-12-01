@@ -7,8 +7,8 @@ import { MAT } from './materials.js';
 const _v = new THREE.Vector3(), _n = new THREE.Vector3();
 
 export function color(hex) {
+  // THREE.Color already converts the sRGB hex code to linear (colour management is on)
   const c = new THREE.Color(hex);
-  c.convertSRGBToLinear();
   return [c.r, c.g, c.b];
 }
 

@@ -189,20 +189,20 @@ export function initMaterials() {
   MAT.slate = lam('roof_slate', 'roof_tiles_n');
   MAT.tar = lam('tar');
   MAT.grit = lam('concrete');
-  MAT.grit.color.setScalar(2.4);
-  MAT.wood.color.setScalar(1.45);
+  MAT.grit.color.setScalar(1.3);
+  MAT.wood.color.setScalar(1.15);
   MAT.rock = lam('rock', 'rock_n');
   MAT.car = lam('metal_rust');
   MAT.military = lam('metal_green');
   // first-person guns and hands
   MAT.gunMetal = new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.metal_plain });
-  MAT.gunMetal.color.setScalar(1.6);
+  MAT.gunMetal.color.setScalar(1.1);
   const gw = TEX.floor_wood.clone(); gw.repeat.set(6, 6); gw.needsUpdate = true;
   MAT.gunWood = new THREE.MeshLambertMaterial({ vertexColors: true, map: gw });
   MAT.gunPoly = new THREE.MeshLambertMaterial({ vertexColors: true });
   MAT.skin = new THREE.MeshLambertMaterial({ vertexColors: true });
   MAT.cloth = lam('canvas');
-  MAT.cloth.color.setScalar(1.7);
+  MAT.cloth.color.setScalar(1.15);
   MAT.bark = lam('bark', 'bark_n');
   MAT.bark_pine = lam('bark_pine', 'bark_pine_n');
   MAT.bark_birch = new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.bark_birch });

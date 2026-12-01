@@ -29,6 +29,10 @@ import { People } from './npc.js';
 import { G } from '../world/tiles.js';
 import { Environment } from './environment.js';
 import { Admin } from '../ui/admin.js';
+import { buildOverview } from '../world/overview.js';
+import { FarLand } from '../render3d/farland.js';
+import { Gyro } from './gyro.js';
+import { MapView, Compass } from '../ui/mapview.js';
 import * as sfx from '../audio/audio.js';
 
 const R = 0.28;           // player radius
@@ -100,6 +104,11 @@ export class Game {
     this.doorsByBuilding = new Map();
     for (const d of w.doors.values()) { if (!this.doorsByBuilding.has(d.building)) this.doorsByBuilding.set(d.building, []); this.doorsByBuilding.get(d.building).push(d); }
 
+    onProgress?.(0.95, 'Drawing the landscape');
+    await new Promise((r) => setTimeout(r, 0));
+    this.overview = buildOverview(w.plan);
+    this.farland = new FarLand(w.plan, this.overview);
+    this.scene.add(this.farland.mesh);
     this.env = new Environment(this, save?.env);
     this.terrain = new Terrain(w);
     this.veg = new Vegetation(w);
@@ -131,6 +140,9 @@ export class Game {
     this.infected = new Infected(this);
     this.people = new People(this);
     this.adminUI = new Admin(this);
+    this.mapView = new MapView(this);
+    this.compass = new Compass();
+    this.gyro = save?.gyro ? new Gyro(this, save.gyro.x, save.gyro.z, save.gyro.h) : null;
 
     // ---- Input hooks ----------------------------------------------------------
     c.interactHandler = () => this.interact();
@@ -174,6 +186,19 @@ export class Game {
       try { this.frame(t); } catch (e) { if (!this._errShown) { this._errShown = true; console.error(e); this.controls.toast('Error: ' + e.message, 6000); } }
     };
     requestAnimationFrame(loop);
+  }
+
+  // the AI can't see you (admin invisibility, or up in the air)
+  get unseen() { const v = this.player.vehicle; return this.admin.invisible || !!(v && v.altitude > 3); }
+
+  // admin tools: a gyrocopter in front of you
+  spawnGyro() {
+    const p = this.player;
+    if (p.vehicle) return;
+    if (this.gyro) this.gyro.remove();
+    const x = p.x + Math.cos(p.angle) * 6, z = p.y + Math.sin(p.angle) * 6;
+    this.gyro = new Gyro(this, x, z, p.angle);
+    this.controls.toast('Gyrocopter ready. Walk up to it and tap the hand button.');
   }
 
   // ---- Scenery helpers -------------------------------------------------------
@@ -481,6 +506,7 @@ export class Game {
   // ---- Interaction ---------------------------------------------------------------
   findTarget() {
     const p = this.player;
+    if (p.vehicle) return { kind: 'exitgyro' };
     const cam = this.camera;
     this.raycaster.setFromCamera({ x: 0, y: 0 }, cam);
     const objs = [];
@@ -500,7 +526,9 @@ export class Game {
       break; // a wall or furniture is in the way
     }
     // things you don't need to aim at precisely
+    if (p.vehicle) return { kind: 'exitgyro' };
     if (p.standing) return { kind: 'climbdown' };
+    if (this.gyro && this.gyro.near(p)) return { kind: 'gyro' };
     for (const s of this.world.stands) if (Math.abs(s.x - p.x) < 4 && Math.abs(s.z - p.y) < 4 && Math.hypot(s.ladder.x - p.x, s.ladder.z - p.y) < 1.3) return { kind: 'climb', stand: s };
     if (this.inv.nearWater()) return { kind: 'water' };
     const n = this.inv.vicinity().length;
@@ -517,6 +545,8 @@ export class Game {
       case 'climbdown': return 'Climb down';
       case 'water': return 'Drink water';
       case 'search': return `Search (${t.n})`;
+      case 'gyro': return 'Fly gyrocopter';
+      case 'exitgyro': return 'Get out';
     }
     return null;
   }
@@ -540,6 +570,8 @@ export class Game {
       p.feetY = this.groundAt(p.x, p.y); p.vy = 0;
     } else if (t.kind === 'water') { this.inv.drinkFromSource(); this.controls.toast('You drink some water'); }
     else if (t.kind === 'search') this.openInventory();
+    else if (t.kind === 'gyro') this.gyro.enter();
+    else if (t.kind === 'exitgyro') this.gyro.exit();
     this.target = null;
     this.timers.target = 1;
   }
@@ -705,8 +737,7 @@ export class Game {
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     }
     this.quality = q;
-    this.scene.fog.near = q.view * 0.25; this.scene.fog.far = q.view;
-    this.camera.far = q.view + 20;
+    this.scene.fog.far = 0;
     this.camera.fov = +s.fov || 75;
     this.camera.updateProjectionMatrix();
     this.resize();
@@ -738,7 +769,7 @@ export class Game {
     // Move
     let mx = 0, mz = 0, running = false;
     const crouching = c.crouch;
-    if (!c.paused && !this.isDead) {
+    if (!c.paused && !this.isDead && !p.vehicle) {
       const jx = c.move.x, jy = c.move.y;
       const m = Math.hypot(jx, jy);
       if (m > 0.01) {
@@ -752,7 +783,10 @@ export class Game {
       }
     }
     const moving = Math.hypot(mx, mz) > 0.05;
-    if (p.vault) {
+    if (this.gyro) this.gyro.update(dt);
+    if (p.vehicle) {
+      p.feetY = p.vehicle.y + 0.6; p.vy = 0;
+    } else if (p.vault) {
       // climbing over a fence or sandbags
       const v = p.vault;
       v.t += dt / 0.5;
@@ -809,8 +843,12 @@ export class Game {
     cam.rotation.y = -p.angle - Math.PI / 2;
     cam.rotation.x = p.pitch;
     cam.rotation.z = Math.sin(p.bob * 0.5) * (running ? 0.006 : 0.003);
+    if (p.vehicle) { p.vehicle.eye(cam.position); cam.rotation.z = p.vehicle.bank * Math.cos(p.angle - p.vehicle.heading); }
     this.env.sky.position.copy(cam.position);
+    this.env.sky.scale.setScalar(cam.far * 0.9);
     this.env.stars.position.copy(cam.position);
+    this.env.stars.scale.setScalar(cam.far * 0.85 / 400);
+    this.farland.updateMask(this.chunks, p.x, p.y);
     this.sunDir = this.env.sunDir;
 
     // Sun shadow box follows the player (snapped to texels to avoid shimmer)
@@ -822,6 +860,7 @@ export class Game {
     // Doors swing smoothly
     for (const d of w.doors.values()) {
       if (d.targetRot === undefined) continue;
+      if (!d.mesh) { d.targetRot = undefined; continue; }   // its house is not loaded right now
       const diff = d.targetRot - d.mesh.rotation.y;
       d.mesh.rotation.y += diff * Math.min(1, dt * 10);
       if (Math.abs(diff) < 0.001) { d.mesh.rotation.y = d.targetRot; d.targetRot = undefined; }
@@ -835,9 +874,15 @@ export class Game {
     }
 
     // World streaming
-    w.update(p.x, p.y, 420, 5, (pg) => this.onPageReady(pg));
+    w.update(p.x, p.y, p.vehicle ? 560 : 420, p.vehicle ? 9 : 5, (pg) => this.onPageReady(pg));
     this.streamChunks(false);
     this.timers.stream = (this.timers.stream || 0) + dt;
+    if (this.timers.stream > 0.35) {
+      const all = this.inv.eq.allItems();
+      document.getElementById('btn-map').classList.toggle('hidden', !all.some((i) => i.id === 'map'));
+      this.compass.show(all.some((i) => i.id === 'compass'));
+    }
+    this.compass.update(p.angle);
     if (this.timers.stream > 0.35) { this.timers.stream = 0; this.streamBuildings(); this.streamProps(); if (this.pendingLoot) { this.pendingLoot = false; this.spawnPendingLoot(); } }
     this.sea.position.set(Math.round(cam.position.x / 50) * 50, -0.25, Math.round(cam.position.z / 50) * 50);
 
@@ -858,10 +903,14 @@ export class Game {
 
     // Scoped: see further
     if (!c.simPaused) this.env.update(dt);
-    const vis = this.env.visibility;
-    const far = Math.max(28, (this.combat.scoped ? Math.max(this.quality.view * 2.2, 330) : this.quality.view) * vis);
-    if (this.scene.fog.far !== far) { this.scene.fog.far = far; this.scene.fog.near = far * 0.3; this.camera.far = far + 20; this.camera.updateProjectionMatrix(); }
-    this.viewBoost = this.combat.scoped ? far / this.quality.view : 1;
+    // how far you see comes from the weather (the distant landscape fills in past the detailed area)
+    const alt = Math.max(0, p.feetY - this.groundAt(p.x, p.y));
+    let far = this.env.viewDist * (1 + Math.min(2, alt / 120));
+    if (this.combat.scoped) far = Math.max(far, 600);
+    far = Math.round(far);
+    if (this.scene.fog.far !== far) { this.scene.fog.far = far; this.scene.fog.near = Math.min(far * 0.25, 220); this.camera.far = far + 40; this.camera.updateProjectionMatrix(); }
+    this.viewBoost = this.combat.scoped ? 2.2 : 1;
+    this.sea.scale.setScalar(Math.max(1, (far * 2.2) / 1600));
 
     // Survival
     const inside = w.buildingAt(Math.floor(p.x), Math.floor(p.y));

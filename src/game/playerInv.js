@@ -283,7 +283,7 @@ export class PlayerInventory {
 
   nearWater() {
     const p = this.player;
-    for (const pr of this.world.props) if (pr.type === 'well' && Math.hypot(pr.tx + 0.5 - p.x, pr.ty + 0.5 - p.y) < 1.8) return 'well';
+    for (const pr of this.world.plan ? this.world.plan.wells : this.world.props) if ((pr.type === 'well' || this.world.plan) && Math.hypot(pr.tx + 0.5 - p.x, pr.ty + 0.5 - p.y) < 2.3) return 'well';
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
       const x = Math.floor(p.x) + i, y = Math.floor(p.y) + j;
       if (this.world.inBounds(x, y) && this.world.ground[this.world.idx(x, y)] === G.WATER && Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) < 1.9) return 'pond';
