@@ -48,7 +48,14 @@ The original top-down 2D version is still playable in [`legacy-2d/`](legacy-2d/)
 
 Also: new buildings (dacha, farmhouse, barak, kolkhoz office, garages; barracks, HQ, mess hall, hangar, warehouses, medical tent), a planned military base with motor pool, helipad, containers, fuel tanks and watchtowers, no more cars blocking doors, fixed joystick walk/run zones.
 
-Next: the full 13 km map (streamed in on demand).
+**Phase 6 – The full map**
+- 12.8 km × 12.8 km map (about 45 minutes to walk across) streamed in 256 m pieces as you move; distant buildings use simple low-detail shells
+- 4 towns, 7 villages, 2 hamlets, the Object 17 base, an airfield, 2 checkpoints and a field camp, joined by asphalt, gravel and dirt roads with proper intersections; a sea coast with beaches where you wake up
+- 70 shacks and 320 hunting stands in the forests; forests thinned out so you can walk through them
+- Detailed guns with working iron sights, see-through red dots and scopes; brighter, readable lighting; directional (3D) gunshots and footsteps for people
+- Assault backpack big enough for rifles; ammo and magazines are always pristine
+- Bandits and survivors travel along roads, soldiers patrol inside their bases
+- Admin tools (Settings → Admin tools): god mode, infinite ammo, invisibility, speed, teleport, time and weather, spawn people/infected, gear kits, give any item
 
 ## Tech
 

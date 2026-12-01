@@ -13,7 +13,10 @@ export function color(hex) {
 }
 
 export class Mesher {
-  constructor() { this.groups = new Map(); this.matrix = null; this.nmatrix = null; }
+  constructor() { this.groups = new Map(); this.matrix = null; this.nmatrix = null; this.ox = 0; this.oz = 0; }
+
+  // texture coordinates are measured from here (keeps them small far from the map origin)
+  origin(x, z) { this.ox = Math.floor(x / 8) * 8; this.oz = Math.floor(z / 8) * 8; return this; }
 
   g(mat) {
     if (!this.groups.has(mat)) this.groups.set(mat, { pos: [], nrm: [], uv: [], col: [] });
@@ -52,15 +55,19 @@ export class Mesher {
   }
 
   // Axis-aligned box with world-space UVs (1 texture repeat per metre * uvs)
-  box(mat, x0, y0, z0, x1, y1, z1, col, { uvs = 1, faces = 63, colTop = null } = {}) {
+  box(mat, X0, y0, Z0, X1, y1, Z1, col, { uvs = 1, faces = 63, colTop = null } = {}) {
     const s = uvs;
+    // positions stay in world space; uv coordinates use local (origin-relative) values
+    const ox = this.matrix ? 0 : this.ox, oz = this.matrix ? 0 : this.oz;
+    const x0 = X0 - ox, x1 = X1 - ox, z0 = Z0 - oz, z1 = Z1 - oz;
+    const P = (x, y, z) => [x + ox, y, z + oz];
     const top = colTop || col;
-    if (faces & 1) this.quad(mat, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], [[z1 * s, y0 * s], [z0 * s, y0 * s], [z0 * s, y1 * s], [z1 * s, y1 * s]], col); // +x
-    if (faces & 2) this.quad(mat, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], [[z0 * s, y0 * s], [z1 * s, y0 * s], [z1 * s, y1 * s], [z0 * s, y1 * s]], col); // -x
-    if (faces & 4) this.quad(mat, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], [[x0 * s, z1 * s], [x1 * s, z1 * s], [x1 * s, z0 * s], [x0 * s, z0 * s]], top); // +y
-    if (faces & 8) this.quad(mat, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], [[x0 * s, z0 * s], [x1 * s, z0 * s], [x1 * s, z1 * s], [x0 * s, z1 * s]], col); // -y
-    if (faces & 16) this.quad(mat, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], [[x0 * s, y0 * s], [x1 * s, y0 * s], [x1 * s, y1 * s], [x0 * s, y1 * s]], col); // +z
-    if (faces & 32) this.quad(mat, [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], [[x1 * s, y0 * s], [x0 * s, y0 * s], [x0 * s, y1 * s], [x1 * s, y1 * s]], col); // -z
+    if (faces & 1) this.quad(mat, P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), [1, 0, 0], [[z1 * s, y0 * s], [z0 * s, y0 * s], [z0 * s, y1 * s], [z1 * s, y1 * s]], col); // +x
+    if (faces & 2) this.quad(mat, P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), [-1, 0, 0], [[z0 * s, y0 * s], [z1 * s, y0 * s], [z1 * s, y1 * s], [z0 * s, y1 * s]], col); // -x
+    if (faces & 4) this.quad(mat, P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0), [0, 1, 0], [[x0 * s, z1 * s], [x1 * s, z1 * s], [x1 * s, z0 * s], [x0 * s, z0 * s]], top); // +y
+    if (faces & 8) this.quad(mat, P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1), [0, -1, 0], [[x0 * s, z0 * s], [x1 * s, z0 * s], [x1 * s, z1 * s], [x0 * s, z1 * s]], col); // -y
+    if (faces & 16) this.quad(mat, P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), [0, 0, 1], [[x0 * s, y0 * s], [x1 * s, y0 * s], [x1 * s, y1 * s], [x0 * s, y1 * s]], col); // +z
+    if (faces & 32) this.quad(mat, P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0), [0, 0, -1], [[x1 * s, y0 * s], [x0 * s, y0 * s], [x0 * s, y1 * s], [x1 * s, y1 * s]], col); // -z
   }
 
   // Box centred at (cx, cy, cz), rotated around Y

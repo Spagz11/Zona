@@ -15,8 +15,9 @@ export class Combat {
   constructor(game) {
     this.game = game;
     this.vmScene = new THREE.Scene();
-    this.vmScene.add(new THREE.HemisphereLight(0xd8dde0, 0x5a5444, 2.2));
-    const d = new THREE.DirectionalLight(0xfff0dc, 1.2); d.position.set(0.5, 1, 0.3);
+    this.vmScene.add(new THREE.HemisphereLight(0xe8ecee, 0x6a6454, 2.4));
+    this.vmScene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const d = new THREE.DirectionalLight(0xfff0dc, 1.6); d.position.set(0.5, 1, 0.3);
     this.vmScene.add(d);
     this.vmRoot = new THREE.Group();
     this.vmScene.add(this.vmRoot);
@@ -205,6 +206,7 @@ export class Combat {
   shoot(gun, stats) {
     const game = this.game;
     this.cool = 60 / stats.rpm;
+    if (game.admin.infAmmo) { if (gun.def.gun.internal) gun.loaded = Math.max(gun.loaded, 1); else if (gun.mag) gun.mag.qty = Math.max(gun.mag.qty, 1); else gun.chamber = 1; }
     if (!G2.takeRound(gun)) {
       sfx.dryFire();
       this.cool = 0.25;
@@ -425,5 +427,6 @@ export class Combat {
     const want = this.scoped ? `scope ${stats.reticle}` : 'scope hidden';
     if (scope.className !== want) scope.className = want;
     $('crosshair').classList.toggle('hidden', this.scoped || (this.aimT > 0.6 && !!gun));
+    $('reddot').classList.toggle('hidden', !(stats && stats.reticle === 'dot' && this.aimT > 0.85));
   }
 }

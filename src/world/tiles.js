@@ -14,8 +14,9 @@ export const G = {
   GARDEN: 9,
   WATER: 10,
   FOREST: 11,
+  SAND: 12,
 };
-export const GROUND_COUNT = 12;
+export const GROUND_COUNT = 13;
 
 // Ground types that have soft, natural edges (they fray into neighbours)
 export const NATURAL = new Set([G.GRASS, G.FOREST]);

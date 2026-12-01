@@ -3,12 +3,12 @@
 
 import { Item } from '../items/inventory.js';
 
-const KEY = 'zona.save.v5';
+const KEY = 'zona.save.v6';
 
 export function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    return s && s.v === 5 ? s : null;
+    return s && s.v === 6 ? s : null;
   } catch { return null; }
 }
 
@@ -17,16 +17,16 @@ export function clearSave() { try { localStorage.removeItem(KEY); } catch { /* i
 export function writeSave(scene) {
   const w = scene.world;
   const data = {
-    v: 5,
+    v: 6,
     savedAt: Date.now(),
     player: { x: scene.player.x, y: scene.player.y, angle: scene.player.angle },
     survival: scene.survival.toJSON(),
     equipment: scene.inv.eq.toJSON(),
     items: w.items.map((e) => ({ x: +e.x.toFixed(2), y: +e.y.toFixed(2), b: e.b, on: e.on || undefined, s: e.spawned ? 1 : 0, g: e.garden ? 1 : 0, t: e.t, st: e.st, y3: e.y3, item: e.item.toJSON() })),
-    standLoot: (w.stands || []).map((s) => s.lootTime || 0),
+    standLoot: (w.stands || []).map((s) => s.lootTime ?? null),
     gardenTime: w.gardenTime || 0,
     doors: [...w.doors.entries()].filter(([, d]) => d.open).map(([k]) => k),
-    loot: w.buildings.map((b) => b.lootTime || 0),
+    loot: w.buildings.map((b) => b.lootTime ?? null),
     bodies: scene.bodies || [],
     env: scene.env ? scene.env.toJSON() : null,
     lives: scene.lives || 1,
@@ -42,8 +42,8 @@ export function restoreWorld(w, data) {
     if (it) w.items.push({ x: e.x, y: e.y, b: e.b, on: e.on, spawned: !!e.s, garden: !!e.g, t: e.t, st: e.st, y3: e.y3, item: it });
   }
   const open = new Set(data.doors || []);
-  for (const [k, d] of w.doors) { d.open = open.has(k); d.startOpen = false; }
-  (data.loot || []).forEach((t, i) => { if (w.buildings[i]) w.buildings[i].lootTime = t; });
-  (data.standLoot || []).forEach((t, i) => { if (w.stands[i]) w.stands[i].lootTime = t; });
+  for (const [k, d] of w.doors) d.open = open.has(k);
+  (data.loot || []).forEach((t, i) => { if (w.buildings[i] && t != null) w.buildings[i].lootTime = t; });
+  (data.standLoot || []).forEach((t, i) => { if (w.stands[i] && t != null) w.stands[i].lootTime = t; });
   w.gardenTime = data.gardenTime || 0;
 }

@@ -220,7 +220,7 @@ class NPC {
     if (aiming && pace > 0.3) { this.bones.thighL.rotation.x = Math.sin(this.phase) * 0.4; this.bones.thighR.rotation.x = -Math.sin(this.phase) * 0.4; }
     if (!aiming && this.gunMesh) { this.bones.uArmR.rotation.x = 0.5; this.bones.lArmR.rotation.x = 0.9; }
     this.place();
-    if (moved > 0) { this.stepT = (this.stepT || 0) + moved; if (this.stepT > (pace > 3 ? 1.2 : 0.8) && Math.hypot(this.x - p.x, this.y - p.y) < 30) { this.stepT = 0; sfx.footstep(this.soundPos(), game.surfaceAt(this.x, this.y), 0.6); } }
+    if (moved > 0) { this.stepT = (this.stepT || 0) + moved; if (this.stepT > (pace > 3 ? 1.2 : 0.8) && Math.hypot(this.x - p.x, this.y - p.y) < 45) { this.stepT = 0; sfx.footstep({ x: this.x, y: this.feet() + 0.1, z: this.y }, game.surfaceAt(this.x, this.y), pace > 3 ? 1.3 : 0.9); } }
     return true;
   }
 
@@ -229,7 +229,7 @@ class NPC {
     const p = game.player;
     let best = null, bd = Infinity;
     const L = LOADOUT[this.faction];
-    if (!game.isDead && this.hostile) {
+    if (!game.isDead && this.hostile && !game.admin.invisible) {
       const d = Math.hypot(p.x - this.x, p.y - this.y);
       let range = L.sight * (0.35 + 0.65 * game.env.daylight()) * (0.5 + 0.5 * game.env.visibility);
       if (game.controls.crouch) range *= 0.6;
@@ -312,32 +312,55 @@ export class People {
     this.scene = game.scene;
     this.list = [];
     const w = game.world;
-    const S = Object.fromEntries(w.settlements.map((s) => [s.name, s]));
-    const inRect = (s, pad = 4) => ({ x0: s.x0 + pad, y0: s.y0 + pad, x1: s.x1 - pad, y1: s.y1 - pad });
-    this.groups = [
-      { faction: 'soldier', count: 7, area: inRect(S.base, 8), respawn: 12 },
-      { faction: 'soldier', count: 3, area: inRect(S.checkpoint, 3), respawn: 12 },
-      { faction: 'bandit', count: 3, area: { x0: 100, y0: 100, x1: 420, y1: 420 }, respawn: 10 },
-      { faction: 'bandit', count: 2, area: { x0: 560, y0: 600, x1: 960, y1: 960 }, respawn: 10 },
-      { faction: 'bandit', count: 2, area: { x0: 80, y0: 620, x1: 420, y1: 960 }, respawn: 10 },
-      { faction: 'survivor', count: 4, area: { x0: 60, y0: 60, x1: 960, y1: 960 }, respawn: 6, wander: w.settlements.filter((s) => !['base', 'checkpoint'].includes(s.name)) },
-    ];
+    this.groups = [];
+    // soldiers hold every military site: some stand guard, some patrol the base roads
+    const SOLDIERS = { base: 8, airfield: 6, checkpoint: 3, camp: 4 };
+    for (const st of w.settlements) if (SOLDIERS[st.kind] && st.bounds) this.groups.push({ faction: 'soldier', count: SOLDIERS[st.kind], area: st.bounds, site: st, respawn: 12 });
+    // bandits and survivors travel the roads near you
+    this.groups.push({ faction: 'bandit', count: 3, roads: true, respawn: 10 });
+    this.groups.push({ faction: 'survivor', count: 3, roads: true, respawn: 6 });
     for (const g of this.groups) { g.alive = 0; g.respawnAt = []; }
     this.spawnT = 2;
   }
 
+  // admin tools: someone right here
+  spawnAt(faction, x, z) {
+    const grp = { faction, count: 0, alive: 1, respawnAt: [], respawn: 999, roads: true };
+    const n = new NPC(this, faction, x, z);
+    n.group = grp; n.leader = n;
+    const ri = this.game.world.plan.roadInfo(x, z);
+    if (ri) { n.route = ri.seg.road; n.routeIdx = 0; n.routeDir = 1; }
+    this.list.push(n);
+    return n;
+  }
+
   nextWaypoint(n) {
-    const g = n.group, a = g.area;
-    if (g.wander && Math.random() < 0.7) {
-      const s = g.wander[Math.floor(Math.random() * g.wander.length)];
-      return { x: (s.x0 + s.x1) / 2 + (Math.random() - 0.5) * 30, y: (s.y0 + s.y1) / 2 + (Math.random() - 0.5) * 30 };
+    const g = n.group, w = this.game.world;
+    if (n.faction === 'soldier') {
+      if (n.post) return n.post;
+      // patrol: somewhere on the base's roads and concrete
+      const a = g.area;
+      for (let i = 0; i < 20; i++) {
+        const x = a.x0 + 4 + Math.random() * (a.x1 - a.x0 - 8), y = a.y0 + 4 + Math.random() * (a.y1 - a.y0 - 8);
+        const tx = Math.floor(x), ty = Math.floor(y);
+        if (!w.ready(x, y) || w.isSolid(tx, ty)) continue;
+        const gr = w.ground[w.idx(tx, ty)];
+        if (gr === 2 || gr === 4 || gr === 3) return { x, y };
+      }
+      return { x: n.x, y: n.y };
     }
+    // follow the road you're on, one bend at a time
     if (n.faction === 'bandit' && n.leader && !n.leader.dead && n.leader !== n) return { x: n.leader.x + (Math.random() - 0.5) * 6, y: n.leader.y + (Math.random() - 0.5) * 6 };
-    for (let i = 0; i < 10; i++) {
-      const x = a.x0 + Math.random() * (a.x1 - a.x0), y = a.y0 + Math.random() * (a.y1 - a.y0);
-      if (!this.game.world.isSolid(Math.floor(x), Math.floor(y))) return { x, y };
+    if (n.route) {
+      const pts = n.route.pts;
+      n.routeIdx += n.routeDir;
+      if (n.routeIdx < 0 || n.routeIdx >= pts.length) { n.routeDir *= -1; n.routeIdx += n.routeDir * 2; }
+      n.routeIdx = Math.max(0, Math.min(pts.length - 1, n.routeIdx));
+      const [x, y] = pts[n.routeIdx];
+      const side = n.faction === 'bandit' ? 0 : (n.routeDir > 0 ? 1 : -1) * (n.route.w / 2 + 1);
+      return { x: x + side * 0.7, y: y + side * 0.7 };
     }
-    return { x: n.x, y: n.y };
+    return { x: n.x + (Math.random() - 0.5) * 20, y: n.y + (Math.random() - 0.5) * 20 };
   }
 
   onDeath(n) {
@@ -369,27 +392,39 @@ export class People {
 
   trySpawn() {
     const g = this.game, p = g.player, w = g.world, now = performance.now();
+    const P = w.plan;
     for (const grp of this.groups) {
       grp.respawnAt = grp.respawnAt.filter((t) => t > now);
       if (grp.alive + grp.respawnAt.length >= grp.count) continue;
-      const a = grp.area;
-      // only fill groups whose area is near enough to matter
-      const cx = Math.max(a.x0, Math.min(p.x, a.x1)), cy = Math.max(a.y0, Math.min(p.y, a.y1));
-      if (Math.hypot(cx - p.x, cy - p.y) > 220) continue;
-      let leader = this.list.find((n) => n.group === grp && !n.dead);
-      for (let tries = 0; tries < 12; tries++) {
-        let x = a.x0 + Math.random() * (a.x1 - a.x0), y = a.y0 + Math.random() * (a.y1 - a.y0);
-        if (grp.faction === 'bandit' && leader) { x = leader.x + (Math.random() - 0.5) * 8; y = leader.y + (Math.random() - 0.5) * 8; }
-        const d = Math.hypot(x - p.x, y - p.y);
-        if (d < 70 || d > 250) continue;
-        if (w.isSolid(Math.floor(x), Math.floor(y))) continue;
-        const n = new NPC(this, grp.faction, x, y);
-        n.group = grp;
-        n.leader = leader || n;
-        this.list.push(n);
-        grp.alive++;
-        return;
+      let leader = this.list.find((n) => n.group === grp && !n.dead && n.faction === 'bandit');
+      let x, y, route = null, idx = 0;
+      if (grp.site) {
+        const a = grp.area;
+        const cx = Math.max(a.x0, Math.min(p.x, a.x1)), cy = Math.max(a.y0, Math.min(p.y, a.y1));
+        if (Math.hypot(cx - p.x, cy - p.y) > 230) continue;
+        x = a.x0 + 4 + Math.random() * (a.x1 - a.x0 - 8); y = a.y0 + 4 + Math.random() * (a.y1 - a.y0 - 8);
+      } else if (leader) {
+        x = leader.x + (Math.random() - 0.5) * 8; y = leader.y + (Math.random() - 0.5) * 8; route = leader.route; idx = leader.routeIdx;
+      } else {
+        // a point on a road 100-220 m away
+        const a = Math.random() * Math.PI * 2, d = 100 + Math.random() * 120;
+        const ri = P.roadInfo(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d);
+        if (!ri || ri.d > 60) continue;
+        x = ri.px; y = ri.pz; route = ri.seg.road;
+        let bd = Infinity;
+        route.pts.forEach(([px, pz], i) => { const dd = Math.hypot(px - x, pz - y); if (dd < bd) { bd = dd; idx = i; } });
       }
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d < 70 || d > 250 || !w.ready(x, y) || w.isSolid(Math.floor(x), Math.floor(y))) continue;
+      const n = new NPC(this, grp.faction, x, y);
+      n.group = grp;
+      n.leader = leader || n;
+      if (route) { n.route = route; n.routeIdx = idx; n.routeDir = Math.random() < 0.5 ? 1 : -1; }
+      // some soldiers stand guard where they spawned, watching outwards
+      if (grp.site && Math.random() < 0.4) n.post = { x, y };
+      this.list.push(n);
+      grp.alive++;
+      return;
     }
   }
 

@@ -30,10 +30,10 @@ export function buildingFloorY(w, b) {
 }
 
 export function buildBuilding(w, b, groundTiles) {
-  const m = new Mesher();
+  const m = new Mesher().origin(b.x, b.y);
   const rand = mulberry32(b.seed);
-  const fy = b.floorY = buildingFloorY(w, b);
-  b.wallStyle = w.wallStyle[w.idx(b.x, b.y)];
+  const fy = b.floorY ?? (b.floorY = buildingFloorY(w, b));
+  b.wallStyle = b.wall ?? w.wallStyle[w.idx(b.x, b.y)];
   const top = fy + WALL_H;
   let minH = Infinity;
   for (let z = b.y; z <= b.y + b.h; z++) for (let x = b.x; x <= b.x + b.w; x++) minH = Math.min(minH, w.heightAt(x, z));
@@ -70,7 +70,8 @@ export function buildBuilding(w, b, groundTiles) {
   for (const [g, tiles] of floors) {
     const mat = floorMaterial(groundTiles, g);
     for (const [tx, ty] of tiles) {
-      fm.quad(mat, [tx, fy, ty + 1], [tx + 1, fy, ty + 1], [tx + 1, fy, ty], [tx, fy, ty], [0, 1, 0], [[tx, -ty - 1], [tx + 1, -ty - 1], [tx + 1, -ty], [tx, -ty]], [1, 1, 1]);
+      const u = tx - b.x, v = ty - b.y;
+      fm.quad(mat, [tx, fy, ty + 1], [tx + 1, fy, ty + 1], [tx + 1, fy, ty], [tx, fy, ty], [0, 1, 0], [[u, -v - 1], [u + 1, -v - 1], [u + 1, -v], [u, -v]], [1, 1, 1]);
     }
   }
   for (const { mat, geo } of fm.geometries()) {
@@ -379,3 +380,25 @@ function furniture(m, w, tx, ty, fy, ch, joins, state, rand) {
 }
 
 export function isSurfaceChar(ch) { return ch && FURNITURE[ch]; }
+
+// Distant version of a building: four walls, dark windows and the roof
+export function buildShell(b) {
+  const m = new Mesher().origin(b.x, b.y);
+  const rand = mulberry32(b.seed);
+  const fy = b.floorY, top = fy + WALL_H;
+  b.wallStyle = b.wall;
+  const mat = WALL_MAT[b.wall] || 'wood', col = color(WALL_COL[b.wall] || '#ffffff');
+  m.box(mat, b.x, fy - 0.6, b.y, b.x + b.w, top, b.y + b.h, col, { faces: 1 | 2 | 16 | 32 });
+  // windows as dark panes on the outside
+  const dark = [0.05, 0.06, 0.07];
+  for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
+    if (b.rows[j][i] !== 'G') continue;
+    const x = b.x + i, z = b.y + j;
+    if (j === 0) m.quad('grit', [x + 0.1, fy + 0.9, z - 0.01], [x + 0.9, fy + 0.9, z - 0.01], [x + 0.9, fy + 2, z - 0.01], [x + 0.1, fy + 2, z - 0.01], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+    else if (j === b.h - 1) m.quad('grit', [x + 0.9, fy + 0.9, z + 1.01], [x + 0.1, fy + 0.9, z + 1.01], [x + 0.1, fy + 2, z + 1.01], [x + 0.9, fy + 2, z + 1.01], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+    else if (i === 0) m.quad('grit', [x - 0.01, fy + 0.9, z + 0.9], [x - 0.01, fy + 0.9, z + 0.1], [x - 0.01, fy + 2, z + 0.1], [x - 0.01, fy + 2, z + 0.9], [-1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+    else if (i === b.w - 1) m.quad('grit', [x + 1.01, fy + 0.9, z + 0.1], [x + 1.01, fy + 0.9, z + 0.9], [x + 1.01, fy + 2, z + 0.9], [x + 1.01, fy + 2, z + 0.1], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+  }
+  roof(m, b, top, rand);
+  return m.build({ castShadow: false });
+}

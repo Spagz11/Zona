@@ -151,7 +151,7 @@ class Zombie {
     this.senseT -= dt;
     if (this.senseT <= 0) {
       this.senseT = 0.3;
-      if ((player.npc || !game.isDead) && this.canSee(player, dist, game)) {
+      if ((player.npc || (!game.isDead && !game.admin.invisible)) && this.canSee(player, dist, game)) {
         if (this.state !== 'chase') this.chaseTarget();
         this.lastSeen = 0;
         this.target = { x: player.x, y: player.y };
@@ -255,7 +255,7 @@ class Zombie {
     }
     if (moved > 0 && dist < 25) {
       this.stepT += moved;
-      if (this.stepT > 0.7) { this.stepT = 0; sfx.footstep({ x: this.x, y: this.feet(), z: this.y }, game.surfaceAt(this.x, this.y), 0.5); }
+      if (this.stepT > 0.7) { this.stepT = 0; sfx.footstep({ x: this.x, y: this.feet() + 0.1, z: this.y }, game.surfaceAt(this.x, this.y), 0.8); }
     }
     return true;
   }
@@ -293,26 +293,18 @@ export class Infected {
     this.scene = game.scene;
     this.list = [];
     const w = game.world;
-    const tc = w.buildings.find((b) => b.name === 'shop');
-    const S = Object.fromEntries((w.settlements || []).map((s) => [s.name, s]));
-    const mid = (s) => ({ x: (s.x0 + s.x1) / 2, z: (s.y0 + s.y1) / 2, r: Math.max(s.x1 - s.x0, s.y1 - s.y0) / 2 });
-    const extra = [];
-    if (S.north) extra.push({ ...mid(S.north), count: 9, kind: 'civilian' });
-    if (S.east) extra.push({ ...mid(S.east), count: 11, kind: 'civilian' }, { ...mid(S.east), r: 20, count: 2, kind: 'police' });
-    if (S.hamlet) extra.push({ ...mid(S.hamlet), count: 5, kind: 'civilian' });
-    if (S.base) extra.push({ ...mid(S.base), count: 14, kind: 'military' });
-    this.zones = [
-      ...extra,
-      { x: tc.x + 4, z: tc.y + 8, r: 45, count: 12, kind: 'civilian' },
-      { x: tc.x - 40, z: tc.y + 20, r: 30, count: 5, kind: 'civilian' },
-      { x: w.buildings.find((b) => b.name === 'policePost').x + 6, z: w.buildings.find((b) => b.name === 'policePost').y + 3, r: 10, count: 3, kind: 'police' },
-      { x: w.camp.x, z: w.camp.y, r: 14, count: 7, kind: 'military' },
-      ...w.buildings.filter((b) => b.name === 'shack').map((b) => ({ x: b.x + 2, z: b.y + 2, r: 10, count: 2, kind: 'civilian' })),
-      { x: w.width * 0.2, z: w.height * 0.25, r: 90, count: 4, kind: 'civilian' },
-      { x: w.width * 0.8, z: w.height * 0.8, r: 90, count: 4, kind: 'civilian' },
-      { x: w.width * 0.2, z: w.height * 0.8, r: 90, count: 4, kind: 'civilian' },
-      { x: w.width * 0.55, z: w.height * 0.2, r: 90, count: 3, kind: 'civilian' },
-    ];
+    // a group of infected for every settlement, sized by what it is
+    const COUNT = { town: 22, village: 11, hamlet: 5, base: 16, airfield: 12, checkpoint: 4, camp: 8 };
+    const KIND = { base: 'military', airfield: 'military', checkpoint: 'military', camp: 'military' };
+    this.zones = (w.settlements || []).filter((s) => s.bounds).map((s) => {
+      const b = s.bounds;
+      return { x: (b.x0 + b.x1) / 2, z: (b.y0 + b.y1) / 2, r: Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2, count: COUNT[s.kind] || 6, kind: KIND[s.kind] || 'civilian' };
+    });
+    // police in towns
+    for (const s of w.settlements || []) if (s.kind === 'town' && s.bounds) this.zones.push({ x: s.x, z: s.z, r: 40, count: 2, kind: 'police' });
+    // a few wanderers in the wilds wherever you are
+    this.wild = { x: 0, z: 0, r: 120, count: 4, kind: 'civilian', wild: true };
+    this.zones.push(this.wild);
     for (const z of this.zones) { z.alive = 0; z.respawnAt = []; }
     this.spawnT = 0;
   }
@@ -333,8 +325,18 @@ export class Infected {
     if (this.spawnT <= 0) { this.spawnT = 1.5; this.trySpawn(); }
   }
 
+  // admin tools: one of the infected right here
+  spawnAt(x, z, kind = 'civilian') {
+    const zone = { x, z, r: 5, count: 0, kind, alive: 0, respawnAt: [] };
+    const zb = new Zombie(this, zone, x, z);
+    zone.alive = 1;
+    this.list.push(zb);
+    return zb;
+  }
+
   trySpawn() {
     const g = this.game, p = g.player, w = g.world;
+    if (Math.hypot(this.wild.x - p.x, this.wild.z - p.y) > 150) { this.wild.x = p.x; this.wild.z = p.y; }
     const now = performance.now();
     if (this.list.filter((z) => !z.dead).length >= 30) return;
     for (const zone of this.zones) {

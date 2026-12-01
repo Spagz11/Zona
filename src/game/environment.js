@@ -153,23 +153,24 @@ export class Environment {
     if (this.flash > 0) { top.lerp(C('#c8d0e0'), this.flash); hor.lerp(C('#d8dce8'), this.flash); }
     this.skyMat.uniforms.top.value.copy(top);
     this.skyMat.uniforms.hor.value.copy(hor);
-    g.scene.fog.color.copy(hor);
+    g.scene.fog.color.copy(hor).multiplyScalar(0.94);
     g.scene.background = hor;
     this.stars.material.opacity = (1 - day) * (1 - cloud) * 0.9;
 
     // Lights
-    const sunI = day * (1 - cloud * 0.7) * 1.35;
+    const sunI = day * (1 - cloud * 0.6) * 2.1;
     g.sun.intensity = sunI;
     g.sun.color.setHSL(0.09, 0.5, 0.5 + 0.45 * (1 - dusk));
     this.sunDirVec = this.sunDir;
-    const amb = 0.1 + day * (1.45 - cloud * 0.3) + this.flash * 2.5;
+    const amb = 0.12 + day * (1.1 + cloud * 0.35) + this.flash * 2.5;
     this.ambient = amb;
     this.moon.intensity = (1 - day) * (1 - cloud * 0.8) * 0.25;
     g.hemi.color.copy(C('#d4dade').lerp(C('#6a78a0'), 1 - day));
-    g.hemi.groundColor.copy(C('#6a6250').lerp(C('#1a1c22'), 1 - day));
+    g.hemi.groundColor.copy(C('#8a826c').lerp(C('#1a1c22'), 1 - day));
+    if (g.ambientLight) g.ambientLight.intensity = 0.06 + day * (0.35 + cloud * 0.15);
 
     // Fog closes in with fog, rain and darkness
-    this.visibility = 1 - fog * 0.72 - rain * 0.2;
+    this.visibility = (1 - fog * 0.72 - rain * 0.2) * 1.35;
 
     // Wind for trees and grass
     shared.wind.value = wind;

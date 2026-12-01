@@ -26,6 +26,7 @@
     <div id="scope" class="scope hidden"><div class="reticle"></div></div>
     <div id="hurt"></div>
     <div id="crosshair"></div>
+    <div id="reddot" class="hidden"></div>
     <div id="target-label"></div>
     <div id="ammo"></div>
 
@@ -87,6 +88,7 @@
       <p class="hint">Left thumb: move (push all the way to run). Right thumb: drag to look around. The hand button opens doors, picks things up and climbs. Lower graphics if your phone gets hot.</p>
       <div class="panel-buttons">
         <button id="btn-new-life" class="ghost">Start a new character</button>
+        <button id="btn-admin" class="ghost">Admin tools</button>
         <button id="btn-close-settings" class="primary">Resume</button>
       </div>
       <p class="version">Zona · First-person (3D)</p>
@@ -109,6 +111,15 @@
       <div id="inv-detail-body"></div>
       <div id="inv-detail-actions"></div>
       <button id="inv-detail-close" class="inv-x small" aria-label="Close">&times;</button>
+    </div>
+  </div>
+
+  <!-- Admin / developer tools -->
+  <div id="admin" class="panel hidden">
+    <div class="panel-inner admin-inner">
+      <h2>Admin tools</h2>
+      <div id="admin-body"></div>
+      <div class="panel-buttons"><button id="btn-close-admin" class="primary">Close</button></div>
     </div>
   </div>
 

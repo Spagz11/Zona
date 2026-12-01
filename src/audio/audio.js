@@ -59,11 +59,11 @@ export function setListener(x, y, z, yaw) {
 }
 
 // Output node for a sound at a position (or null for "in your head")
-function out(pos, { ref = 4, wet = 0 } = {}) {
+function out(pos, { ref = 4, wet = 0, hrtf = false } = {}) {
   const g = ctx.createGain();
   if (pos) {
     const p = ctx.createPanner();
-    p.panningModel = 'equalpower'; p.distanceModel = 'inverse';
+    p.panningModel = hrtf ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse';
     p.refDistance = ref; p.rolloffFactor = 1.1; p.maxDistance = 1000;
     if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; }
     else p.setPosition(pos.x, pos.y, pos.z);
@@ -72,7 +72,8 @@ function out(pos, { ref = 4, wet = 0 } = {}) {
     const air = ctx.createBiquadFilter();
     air.type = 'lowpass'; air.frequency.value = Math.max(500, 16000 / (1 + d / 40));
     g.connect(air).connect(p).connect(master);
-    if (wet) { const s = ctx.createGain(); s.gain.value = wet; air.connect(s).connect(reverb); }
+    // the echo comes from the same direction and fades with distance too
+    if (wet) { const s = ctx.createGain(); s.gain.value = wet * Math.min(1, (ref * 1.5) / (d + ref)); p.connect(s).connect(reverb); }
   } else {
     g.connect(master);
     if (wet) { const s = ctx.createGain(); s.gain.value = wet; g.connect(s).connect(reverb); }
@@ -112,13 +113,13 @@ export function gunshot(pos, { power = 1, suppressed = false, rifle = false } = 
   if (!ctx) return;
   const t = ctx.currentTime;
   if (suppressed) {
-    const o = out(pos, { ref: 3, wet: 0.1 });
+    const o = out(pos, { ref: 3, wet: 0.1, hrtf: !!pos });
     noise(o, t, 0.12, { freq: 1400, gain: 0.5 * power });
     noise(o, t, 0.05, { filter: 'bandpass', freq: 3500, q: 1, gain: 0.25 });
     tone(o, t, 0.08, { freq: 120, to: 60, gain: 0.3 });
     return;
   }
-  const o = out(pos, { ref: 8, wet: 0.9 });
+  const o = out(pos, { ref: 8, wet: 0.9, hrtf: !!pos });
   noise(o, t, 0.35 + power * 0.25, { freq: 3500 * power, sweepTo: 300, gain: 1.4 * power, attack: 0.001 });
   noise(o, t, 0.04, { filter: 'highpass', freq: 2500, gain: rifle ? 1.2 : 0.6, attack: 0.0005 });
   tone(o, t, 0.25, { freq: 90, to: 38, gain: 1.2 * power });
@@ -153,8 +154,8 @@ export function footstep(pos, surface, loud = 1) {
   if (!ctx) return;
   const [f, g, d] = SURF[surface] || SURF.grass;
   const t = ctx.currentTime;
-  const o = out(pos, { ref: pos ? 2 : 1 });
-  noise(o, t, d, { type: surface === 'gravel' ? 'white' : 'brown', freq: f * (0.85 + Math.random() * 0.3), gain: g * loud });
+  const o = out(pos, { ref: pos ? 5 : 1, hrtf: !!pos });
+  noise(o, t, d, { type: surface === 'gravel' ? 'white' : 'brown', freq: f * (0.85 + Math.random() * 0.3), gain: g * loud * (pos ? 1.6 : 1) });
   if (surface === 'wood') tone(o, t, 0.06, { freq: 140, to: 90, gain: 0.25 * loud });
 }
 
@@ -163,7 +164,7 @@ export function groan(pos, { angry = false, pitch = 1 } = {}) {
   if (!ctx) return;
   const t = ctx.currentTime;
   const dur = angry ? 0.7 + Math.random() * 0.4 : 1.2 + Math.random() * 1.0;
-  const o = out(pos, { ref: 3, wet: 0.15 });
+  const o = out(pos, { ref: 4, wet: 0.15, hrtf: true });
   const src = ctx.createOscillator();
   src.type = 'sawtooth';
   const base = (angry ? 150 : 85) * pitch * (0.85 + Math.random() * 0.3);

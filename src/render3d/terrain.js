@@ -17,13 +17,13 @@ function material() {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const U = {
     tG: TEX.grass, tG2: TEX.grass2, tF: TEX.forest, tF2: TEX.forest2, tD: TEX.dirt,
-    tGr: TEX.gravel, tA: TEX.asphalt, tS: TEX.soil, tC: TEX.concrete,
+    tGr: TEX.gravel, tA: TEX.asphalt, tS: TEX.soil, tC: TEX.concrete, tSa: TEX.sand,
   };
   m.onBeforeCompile = (sh) => {
     for (const [k, v] of Object.entries(U)) sh.uniforms[k] = { value: v };
     sh.vertexShader = 'attribute vec4 splatA;\nattribute vec4 splatB;\nvarying vec4 vA;\nvarying vec4 vB;\nvarying vec3 vW;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = splatA; vB = splatB; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform sampler2D tG, tG2, tF, tF2, tD, tGr, tA, tS, tC;\nvarying vec4 vA;\nvarying vec4 vB;\nvarying vec3 vW;\n' +
+    sh.fragmentShader = 'uniform sampler2D tG, tG2, tF, tF2, tD, tGr, tA, tS, tC, tSa;\nvarying vec4 vA;\nvarying vec4 vB;\nvarying vec3 vW;\n' +
       sh.fragmentShader.replace('#include <map_fragment>', `
         vec2 p = vW.xz;
         float macro = texture2D(tG2, p * 0.011).g;
@@ -35,12 +35,13 @@ function material() {
         vec3 a = texture2D(tA, vec2(p.x * 0.18, p.y * 0.18)).rgb * 0.62;
         vec3 so = texture2D(tS, p * 0.3).rgb;
         vec3 c = texture2D(tC, p * 0.25).rgb;
+        vec3 sa = texture2D(tSa, p * 0.2).rgb;
         const vec3 L = vec3(0.33);
         vec4 wA = vA * vec4(dot(g, L) + 0.35, dot(f, L) + 0.35, dot(d, L) + 0.35, dot(gr, L) + 0.35);
-        vec3 wB = vB.xyz * vec3(dot(a, L) + 0.35, dot(so, L) + 0.35, dot(c, L) + 0.35);
+        vec4 wB = vB * vec4(dot(a, L) + 0.35, dot(so, L) + 0.35, dot(c, L) + 0.35, dot(sa, L) + 0.35);
         wA = wA * wA * wA * wA; wB = wB * wB * wB * wB;
-        float sum = dot(wA, vec4(1.0)) + dot(wB, vec3(1.0)) + 1e-5;
-        vec3 col = (g * wA.x + f * wA.y + d * wA.z + gr * wA.w + a * wB.x + so * wB.y + c * wB.z) / sum;
+        float sum = dot(wA, vec4(1.0)) + dot(wB, vec4(1.0)) + 1e-5;
+        vec3 col = (g * wA.x + f * wA.y + d * wA.z + gr * wA.w + a * wB.x + so * wB.y + c * wB.z + sa * wB.w) / sum;
         diffuseColor.rgb *= col * 1.05;
       `);
   };
@@ -52,31 +53,14 @@ function material() {
 // Which texture slot a ground type uses: [grass, forest, dirt, gravel, asphalt, soil, concrete]
 const SLOT = {
   [G.GRASS]: 0, [G.FOREST]: 1, [G.DIRT]: 2, [G.GRAVEL]: 3, [G.ASPHALT]: 4, [G.GARDEN]: 5, [G.CONCRETE]: 6,
-  [G.FLOOR_WOOD]: 6, [G.FLOOR_TILE]: 6, [G.FLOOR_CONCRETE]: 6, [G.FLOOR_LINO]: 6, [G.WATER]: 2,
+  [G.FLOOR_WOOD]: 6, [G.FLOOR_TILE]: 6, [G.FLOOR_CONCRETE]: 6, [G.FLOOR_LINO]: 6, [G.WATER]: 7, [G.SAND]: 7,
 };
 
 export class Terrain {
   constructor(world) {
     this.world = world;
     this.tiles = buildGroundTiles();   // still used by a few 2D helpers
-    this.decalBuckets = new Map();
-    for (const d of world.decals) {
-      if (d.type !== 'dash' && d.type !== 'helipad') continue;
-      const k = `${Math.floor(d.x / TCHUNK)},${Math.floor(d.y / TCHUNK)}`;
-      if (!this.decalBuckets.has(k)) this.decalBuckets.set(k, []);
-      this.decalBuckets.get(k).push(d);
-    }
     this.paint = new THREE.MeshLambertMaterial({ color: 0xc8c6b8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.lowerWater();
-  }
-
-  lowerWater() {
-    const w = this.world, N = w.width;
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if (w.ground[w.idx(x, y)] !== G.WATER) continue;
-      for (const [vx, vy] of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]]) w.heights[vy * (N + 1) + vx] = w.townHeight - 1.4;
-    }
-    w.waterLevel = w.townHeight - 0.3;
   }
 
   buildChunk(cx, cy) {
@@ -84,11 +68,11 @@ export class Terrain {
     const x0 = cx * TCHUNK, y0 = cy * TCHUNK;
     const n = TCHUNK + 1;
     const pos = new Float32Array(n * n * 3), sa = new Float32Array(n * n * 4), sb = new Float32Array(n * n * 4);
-    const wts = new Float32Array(7);
+    const wts = new Float32Array(8);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const vx = Math.min(N, x0 + i), vy = Math.min(N, y0 + j);
       const k = j * n + i;
-      pos[k * 3] = x0 + i; pos[k * 3 + 1] = w.heights[vy * (N + 1) + vx]; pos[k * 3 + 2] = y0 + j;
+      pos[k * 3] = x0 + i; pos[k * 3 + 1] = w.heightAt(vx, vy); pos[k * 3 + 2] = y0 + j;
       wts.fill(0);
       for (const [tx, ty] of [[vx - 1, vy - 1], [vx, vy - 1], [vx - 1, vy], [vx, vy]]) {
         if (!w.inBounds(tx, ty)) { wts[1] += 0.25; continue; }
@@ -99,7 +83,7 @@ export class Terrain {
         } else wts[SLOT[g] ?? 0] += 0.25;
       }
       sa.set([wts[0], wts[1], wts[2], wts[3]], k * 4);
-      sb.set([wts[4], wts[5], wts[6], 0], k * 4);
+      sb.set([wts[4], wts[5], wts[6], wts[7]], k * 4);
     }
     const idx = [];
     for (let j = 0; j < TCHUNK; j++) for (let i = 0; i < TCHUNK; i++) {
@@ -117,16 +101,18 @@ export class Terrain {
     mesh.receiveShadow = true;
 
     // Road paint and helipad markings
-    const decals = this.decalBuckets.get(`${cx},${cy}`);
+    const page = w.pageXY ? w.pageXY(x0, y0) : null;
+    const decals = page ? page.decals.filter((d) => d.x >= x0 && d.x < x0 + TCHUNK && d.y >= y0 && d.y < y0 + TCHUNK) : null;
     let paintMesh = null;
     if (decals) {
       const m = new Mesher();
       const c = [1, 1, 1];
       for (const d of decals) {
         if (d.type === 'dash') {
-          const h = w.heightAt(d.x + (d.vert ? 0 : d.len / 2), d.y + (d.vert ? d.len / 2 : 0)) + 0.025;
-          const [ax, az, bx, bz] = d.vert ? [d.x - 0.06, d.y, d.x + 0.06, d.y + d.len] : [d.x, d.y - 0.06, d.x + d.len, d.y + 0.06];
-          m.quad(this.paint, [ax, h, bz], [bx, h, bz], [bx, h, az], [ax, h, az], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], c);
+          const a = d.angle || 0, ca = Math.cos(a), sa = Math.sin(a);
+          const ex = ca * d.len / 2, ez = sa * d.len / 2, wx = -sa * 0.07, wz = ca * 0.07;
+          const h0 = w.heightAt(d.x - ex, d.y - ez) + 0.03, h1 = w.heightAt(d.x + ex, d.y + ez) + 0.03;
+          m.quad(this.paint, [d.x - ex - wx, h0, d.y - ez - wz], [d.x - ex + wx, h0, d.y - ez + wz], [d.x + ex + wx, h1, d.y + ez + wz], [d.x + ex - wx, h1, d.y + ez - wz], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], c);
         } else if (d.type === 'helipad') {
           const h = w.heightAt(d.x, d.y) + 0.03;
           for (let s = 0; s < 32; s++) {

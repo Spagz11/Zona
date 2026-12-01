@@ -177,7 +177,7 @@ const REPEAT = { planks: 0.4, brick: 0.55, brick2: 0.55, plaster: 0.33, panel: 0
 
 export function initMaterials() {
   for (const [k, r] of Object.entries(REPEAT)) { if (TEX[k]) TEX[k].repeat.set(r, r); if (TEX[k + '_n']) TEX[k + '_n'].repeat.set(r, r); }
-  const lam = (map, normal, opts = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX[map], normalMap: normal ? TEX[normal] : null, ...opts });
+  const lam = (map, normal, opts = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX[map], ...opts });
   MAT.wood = lam('planks', 'planks_n');
   MAT.brick = lam('brick', 'brick_n');
   MAT.plaster = lam('plaster', 'plaster_n');
@@ -194,6 +194,13 @@ export function initMaterials() {
   MAT.rock = lam('rock', 'rock_n');
   MAT.car = lam('metal_rust');
   MAT.military = lam('metal_green');
+  // first-person guns and hands
+  MAT.gunMetal = new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.metal_plain });
+  MAT.gunMetal.color.setScalar(1.6);
+  const gw = TEX.floor_wood.clone(); gw.repeat.set(6, 6); gw.needsUpdate = true;
+  MAT.gunWood = new THREE.MeshLambertMaterial({ vertexColors: true, map: gw });
+  MAT.gunPoly = new THREE.MeshLambertMaterial({ vertexColors: true });
+  MAT.skin = new THREE.MeshLambertMaterial({ vertexColors: true });
   MAT.cloth = lam('canvas');
   MAT.cloth.color.setScalar(1.7);
   MAT.bark = lam('bark', 'bark_n');

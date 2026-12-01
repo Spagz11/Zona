@@ -1,163 +1,246 @@
-// First-person arms and the item in your hands, built from low-poly boxes and
-// cylinders. Coordinates are in camera space: -Z is forward, +Y up.
+// First-person arms and the item in your hands. Guns are built from many small
+// parts (barrels, gas tubes, receivers, grips, stocks, curved magazines) with
+// working iron sights: a rear notch and a front post that line up when aiming.
+// Coordinates are in camera space: -Z forward, +Y up, metres.
 
 import * as THREE from '../../lib/three.module.min.js';
 import { Mesher, color } from './mesher.js';
+import { MAT } from './materials.js';
 
-const METAL = '#2c2e2c', METAL_L = '#454845', WOOD = '#7a4a26', POLY = '#232321';
+const M = () => MAT.gunMetal, WD = () => MAT.gunWood, PL = () => MAT.gunPoly;
+const BL = [0.32, 0.33, 0.33], BLD = [0.22, 0.23, 0.23], WOOD = [0.95, 0.75, 0.6], POLY = [0.11, 0.11, 0.105], BRASS = [0.8, 0.6, 0.3];
 
-// cylinder lying along Z
-function zcyl(m, mat, x, y, z0, z1, r, col, n = 8) {
+function zcyl(m, mat, x, y, z0, z1, r, col, n = 10, r1 = r) {
   const prev = m.matrix;
   const t = new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(x, y, 0);
   m.setTransform(prev ? prev.clone().multiply(t) : t);
-  m.cyl(mat, 0, -z0, 0, r, -z1, r, n, col);
+  m.cyl(mat, 0, -z0, 0, r, -z1, r1, n, col);
   m.setTransform(prev);
 }
+// box centred at (cx, cy, cz), tilted about X by rx (positive tips the front up)
+function tbox(m, mat, cx, cy, cz, sx, sy, sz, rx, col) {
+  const prev = m.matrix;
+  m.setTransform(new THREE.Matrix4().makeRotationX(rx).setPosition(cx, cy, cz));
+  m.box(mat, -sx / 2, -sy / 2, -sz / 2, sx / 2, sy / 2, sz / 2, col);
+  m.setTransform(prev);
+}
+const box = (m, mat, a, b, c, d, e, f, col) => m.box(mat, a, b, c, d, e, f, col);
 
-// Each gun: { build(m), sight: height of the sight line above the bore, muzzle: z of muzzle, grip: z of front grip }
+// rear sight: two blades leaving a notch exactly on the sight line S
+function rearNotch(m, z, S, aperture = false) {
+  box(m, M(), -0.014, S - 0.02, z - 0.006, 0.014, S - 0.01, z + 0.006, BLD);
+  if (aperture) {
+    box(m, M(), -0.013, S - 0.01, z - 0.003, -0.004, S + 0.012, z + 0.003, BLD);
+    box(m, M(), 0.004, S - 0.01, z - 0.003, 0.013, S + 0.012, z + 0.003, BLD);
+    box(m, M(), -0.013, S + 0.008, z - 0.003, 0.013, S + 0.013, z + 0.003, BLD);
+    box(m, M(), -0.013, S - 0.01, z - 0.003, 0.013, S - 0.005, z + 0.003, BLD);
+  } else {
+    box(m, M(), -0.014, S - 0.01, z - 0.003, -0.0035, S + 0.006, z + 0.003, BLD);
+    box(m, M(), 0.0035, S - 0.01, z - 0.003, 0.014, S + 0.006, z + 0.003, BLD);
+  }
+}
+// front sight: a thin post whose top sits on the sight line, inside protective ears
+function frontPost(m, z, S, base, ears = true) {
+  box(m, M(), -0.009, base, z - 0.012, 0.009, S - 0.022, z + 0.012, BLD);
+  box(m, M(), -0.0018, S - 0.024, z - 0.002, 0.0018, S, z + 0.002, BLD);
+  if (ears) for (const s of [-1, 1]) box(m, M(), s * 0.008 - 0.002, S - 0.024, z - 0.006, s * 0.008 + 0.002, S + 0.004, z + 0.006, BLD);
+}
+
+// Each gun: build(m), S = sight-line height, rear = z of the rear sight, muzzle z, grip z for the left hand, rail = optic base height
 const GUNS = {
   pistol: {
+    S: 0.036, rear: -0.006, muzzle: -0.17, grip: null, rail: 0.03,
     build(m) {
-      m.box('grit', -0.016, -0.005, -0.17, 0.016, 0.03, 0.0, color(METAL));
-      m.box('grit', -0.014, -0.04, -0.1, 0.014, -0.005, -0.02, color(METAL_L));
-      m.rbox('grit', 0, -0.08, -0.01, 0.028, 0.1, 0.04, 0, color('#3a2a1e'));
-      m.box('grit', -0.003, 0.03, -0.165, 0.003, 0.038, -0.155, color(METAL));
-    }, sight: 0.036, muzzle: -0.17, grip: null,
+      box(m, M(), -0.015, 0.0, -0.165, 0.015, 0.03, 0.0, BL);              // slide
+      for (let z = -0.03; z > -0.06; z -= 0.008) box(m, M(), -0.0155, 0.008, z - 0.002, 0.0155, 0.026, z, BLD); // serrations
+      box(m, M(), -0.014, -0.012, -0.15, 0.014, 0.0, -0.01, BLD);           // frame
+      zcyl(m, M(), 0, 0.014, -0.172, -0.16, 0.006, BLD);                     // muzzle
+      tbox(m, PL(), 0, -0.06, 0.012, 0.027, 0.09, 0.038, -0.25, [0.32, 0.18, 0.1]); // grip
+      box(m, M(), -0.003, -0.03, -0.055, 0.003, -0.012, -0.05, BLD);        // trigger guard
+      box(m, M(), -0.003, -0.032, -0.06, 0.003, -0.027, -0.02, BLD);
+      rearNotch(m, -0.006, 0.036); frontPost(m, -0.155, 0.036, 0.03, false);
+    },
   },
   smg: {
+    S: 0.05, rear: -0.04, muzzle: -0.33, grip: -0.2, rail: 0.04,
     build(m) {
-      m.box('grit', -0.025, -0.02, -0.28, 0.025, 0.035, 0.02, color(METAL));
-      zcyl(m, 'grit', 0, 0.01, -0.36, -0.28, 0.012, color(METAL_L));
-      m.box('grit', -0.012, -0.14, -0.15, 0.012, -0.02, -0.11, color(POLY));
-      m.rbox('grit', 0, -0.07, -0.04, 0.026, 0.09, 0.035, 0, color('#3a2a1e'));
-      m.box('grit', -0.003, 0.035, -0.26, 0.003, 0.05, -0.25, color(METAL));
-    }, sight: 0.048, muzzle: -0.36, grip: -0.2,
+      box(m, M(), -0.022, -0.02, -0.26, 0.022, 0.034, 0.02, BL);
+      zcyl(m, M(), 0, 0.012, -0.335, -0.26, 0.01, BLD);
+      box(m, PL(), -0.012, -0.15, -0.16, 0.012, -0.02, -0.12, POLY);          // long magazine
+      tbox(m, PL(), 0, -0.06, -0.035, 0.026, 0.085, 0.034, -0.3, POLY);
+      box(m, M(), -0.004, -0.018, 0.02, 0.004, 0.0, 0.2, BLD);                 // folding stock rods
+      box(m, M(), -0.02, -0.03, 0.19, 0.02, 0.02, 0.205, BLD);
+      rearNotch(m, -0.04, 0.05); frontPost(m, -0.25, 0.05, 0.034);
+    },
   },
   shotgun: {
+    S: 0.036, rear: -0.05, muzzle: -0.78, grip: -0.32, rail: 0.03, bead: true,
     build(m) {
-      zcyl(m, 'grit', -0.013, 0.012, -0.78, -0.05, 0.013, color(METAL));
-      zcyl(m, 'grit', 0.013, 0.012, -0.78, -0.05, 0.013, color(METAL));
-      m.box('grit', -0.03, -0.02, -0.4, 0.03, 0.005, -0.12, color(WOOD));
-      m.box('grit', -0.03, -0.03, -0.12, 0.03, 0.03, 0.02, color(METAL));
-      m.rbox('grit', 0, -0.05, 0.18, 0.045, 0.08, 0.34, -0.15, color(WOOD));
-    }, sight: 0.028, muzzle: -0.78, grip: -0.3,
+      zcyl(m, M(), -0.013, 0.012, -0.78, -0.05, 0.013, BL); zcyl(m, M(), 0.013, 0.012, -0.78, -0.05, 0.013, BL);
+      box(m, M(), -0.004, 0.024, -0.78, 0.004, 0.028, -0.06, BLD);           // rib
+      m.blob(M(), 0, 0.031, -0.765, 0.0035, 0.0035, 0.0035, BRASS, Math.random, 0, 1); // bead
+      box(m, WD(), -0.028, -0.025, -0.42, 0.028, 0.004, -0.16, WOOD);         // fore-end
+      box(m, M(), -0.03, -0.035, -0.16, 0.03, 0.03, 0.02, BL);                 // action
+      tbox(m, WD(), 0, -0.06, 0.06, 0.036, 0.06, 0.1, -0.35, WOOD);            // wrist
+      tbox(m, WD(), 0, -0.07, 0.23, 0.045, 0.1, 0.28, -0.16, WOOD);            // stock
+    },
   },
   bolt: {
+    S: 0.048, rear: -0.3, muzzle: -0.85, grip: -0.45, rail: 0.04,
     build(m) {
-      zcyl(m, 'grit', 0, 0.015, -0.85, -0.2, 0.011, color(METAL));
-      m.box('grit', -0.028, -0.03, -0.62, 0.028, 0.012, 0.02, color(WOOD));
-      m.box('grit', -0.02, 0.0, -0.22, 0.02, 0.035, 0.02, color(METAL));
-      m.rbox('grit', 0.04, 0.02, -0.04, 0.05, 0.015, 0.015, 0, color(METAL_L));
-      m.rbox('grit', 0, -0.05, 0.2, 0.045, 0.09, 0.36, -0.12, color(WOOD));
-      m.box('grit', -0.003, 0.026, -0.84, 0.003, 0.04, -0.82, color(METAL));
-    }, sight: 0.04, muzzle: -0.85, grip: -0.4,
+      zcyl(m, M(), 0, 0.017, -0.86, -0.2, 0.011, BL, 10, 0.013);
+      box(m, WD(), -0.026, -0.03, -0.72, 0.026, 0.012, -0.08, WOOD);         // fore stock
+      box(m, WD(), -0.02, 0.012, -0.72, 0.02, 0.026, -0.36, WOOD);           // handguard over the barrel
+      box(m, M(), -0.018, -0.005, -0.2, 0.018, 0.034, 0.02, BL);               // receiver
+      zcyl(m, M(), 0.02, 0.02, -0.02, 0.02, 0.008, BLD);                       // bolt
+      tbox(m, M(), 0.045, 0.0, 0.0, 0.006, 0.045, 0.008, 0, BLD);               // bent bolt handle
+      m.blob(M(), 0.047, -0.025, 0.0, 0.008, 0.008, 0.008, BLD, Math.random, 0, 1);
+      tbox(m, WD(), 0, -0.05, 0.06, 0.032, 0.06, 0.12, -0.35, WOOD);
+      tbox(m, WD(), 0, -0.06, 0.24, 0.042, 0.1, 0.28, -0.14, WOOD);
+      box(m, M(), -0.003, -0.035, -0.07, 0.003, -0.03, -0.02, BLD);            // trigger guard
+      rearNotch(m, -0.3, 0.048); frontPost(m, -0.835, 0.048, 0.027);
+    },
   },
   rifle: {
+    S: 0.05, rear: -0.3, muzzle: -0.78, grip: -0.42, rail: 0.04,
     build(m) {
-      zcyl(m, 'grit', 0, 0.015, -0.78, -0.2, 0.012, color(METAL));
-      m.box('grit', -0.028, -0.03, -0.55, 0.028, 0.012, 0.02, color(WOOD));
-      m.box('grit', -0.022, 0.0, -0.25, 0.022, 0.04, 0.02, color(METAL));
-      m.box('grit', -0.015, -0.08, -0.2, 0.015, -0.03, -0.14, color(METAL));
-      m.rbox('grit', 0, -0.05, 0.18, 0.045, 0.09, 0.34, -0.12, color(WOOD));
-      m.box('grit', -0.003, 0.026, -0.76, 0.003, 0.042, -0.74, color(METAL));
-    }, sight: 0.042, muzzle: -0.78, grip: -0.38,
+      zcyl(m, M(), 0, 0.017, -0.79, -0.22, 0.011, BL);
+      zcyl(m, M(), 0, 0.037, -0.55, -0.25, 0.008, BL);                         // gas tube
+      box(m, WD(), -0.026, -0.03, -0.6, 0.026, 0.012, -0.1, WOOD);
+      box(m, M(), -0.02, -0.005, -0.24, 0.02, 0.036, 0.03, BL);
+      box(m, M(), -0.014, -0.07, -0.16, 0.014, -0.03, -0.09, BL);              // fixed magazine
+      tbox(m, M(), 0, -0.008, -0.66, 0.008, 0.008, 0.2, 0.05, BLD);            // folded bayonet
+      tbox(m, WD(), 0, -0.05, 0.07, 0.032, 0.06, 0.12, -0.35, WOOD);
+      tbox(m, WD(), 0, -0.06, 0.25, 0.042, 0.1, 0.28, -0.14, WOOD);
+      rearNotch(m, -0.3, 0.05); frontPost(m, -0.765, 0.05, 0.027);
+    },
   },
   ak: {
+    S: 0.07, rear: -0.22, muzzle: -0.62, grip: -0.34, rail: 0.05,
     build(m) {
-      zcyl(m, 'grit', 0, 0.02, -0.62, -0.3, 0.011, color(METAL));
-      m.box('grit', -0.026, -0.01, -0.42, 0.026, 0.04, -0.24, color(WOOD));
-      m.box('grit', -0.028, -0.025, -0.24, 0.028, 0.045, 0.06, color(METAL));
-      m.box('grit', -0.03, 0.045, -0.24, 0.03, 0.055, 0.02, color(METAL_L));
+      zcyl(m, M(), 0, 0.02, -0.63, -0.3, 0.0105, BL);
+      zcyl(m, M(), 0, 0.02, -0.655, -0.62, 0.014, BLD, 8);                     // muzzle nut / brake
+      zcyl(m, M(), 0, 0.046, -0.5, -0.26, 0.009, BL);                          // gas tube
+      box(m, WD(), -0.027, -0.012, -0.44, 0.027, 0.034, -0.245, WOOD);        // lower handguard
+      box(m, WD(), -0.021, 0.036, -0.44, 0.021, 0.056, -0.27, WOOD);          // upper handguard
+      for (let z = -0.42; z < -0.27; z += 0.03) box(m, M(), -0.0275, 0.0, z, 0.0275, 0.006, z + 0.008, BLD); // vent slots
+      box(m, M(), -0.026, -0.032, -0.245, 0.026, 0.046, 0.06, BL);             // receiver
+      box(m, M(), -0.023, 0.046, -0.2, 0.023, 0.054, 0.05, BL);                 // dust cover
+      box(m, M(), 0.026, 0.01, -0.2, 0.031, 0.028, -0.08, BLD);                 // charging handle / selector
+      box(m, M(), -0.003, -0.05, -0.12, 0.003, -0.032, -0.045, BLD);          // trigger guard
       // curved magazine
-      for (let i = 0; i < 4; i++) m.rbox('grit', 0, -0.06 - i * 0.04, -0.13 + i * 0.012, 0.024, 0.045, 0.06, 0, color('#6a3a22'));
-      m.rbox('grit', 0, -0.07, 0.04, 0.026, 0.09, 0.035, 0, color('#3a2a1e'));
-      m.rbox('grit', 0, -0.03, 0.22, 0.04, 0.08, 0.3, -0.1, color(WOOD));
-      m.box('grit', -0.004, 0.04, -0.6, 0.004, 0.07, -0.58, color(METAL));
-    }, sight: 0.068, muzzle: -0.62, grip: -0.34,
+      for (let i = 0; i < 6; i++) tbox(m, M(), 0, -0.055 - i * 0.026, -0.155 + i * 0.011, 0.024, 0.03, 0.062, 0.12 + i * 0.07, [0.45, 0.22, 0.12]);
+      tbox(m, WD(), 0, -0.075, 0.03, 0.028, 0.09, 0.036, -0.3, [0.5, 0.28, 0.15]); // pistol grip
+      tbox(m, WD(), 0, -0.035, 0.22, 0.04, 0.075, 0.3, -0.12, WOOD);         // stock
+      box(m, M(), -0.022, -0.09, 0.36, 0.022, 0.0, 0.372, BLD);                // butt plate
+      rearNotch(m, -0.22, 0.07); frontPost(m, -0.585, 0.07, 0.028);
+    },
   },
   svd: {
+    S: 0.07, rear: -0.24, muzzle: -0.95, grip: -0.4, rail: 0.05,
     build(m) {
-      zcyl(m, 'grit', 0, 0.02, -0.95, -0.4, 0.011, color(METAL));
-      m.box('grit', -0.026, -0.01, -0.5, 0.026, 0.04, -0.28, color(WOOD));
-      m.box('grit', -0.028, -0.025, -0.28, 0.028, 0.045, 0.06, color(METAL));
-      m.box('grit', -0.022, -0.12, -0.16, 0.022, -0.025, -0.08, color(METAL));
-      m.box('grit', -0.03, 0.045, -0.2, 0.03, 0.055, 0.0, color(METAL_L));
-      m.rbox('grit', 0, -0.07, 0.04, 0.026, 0.09, 0.035, 0, color('#3a2a1e'));
-      m.box('grit', -0.03, -0.06, 0.06, 0.03, 0.04, 0.12, color(WOOD));
-      m.box('grit', -0.03, -0.12, 0.12, 0.03, 0.035, 0.38, color(WOOD));
-      m.box('grit', -0.032, -0.07, 0.15, 0.032, 0.0, 0.3, color('#0d0e0d'));
-    }, sight: 0.068, muzzle: -0.95, grip: -0.38,
+      zcyl(m, M(), 0, 0.02, -0.96, -0.4, 0.0105, BL);
+      zcyl(m, M(), 0, 0.02, -1.0, -0.95, 0.013, BLD, 8);
+      zcyl(m, M(), 0, 0.046, -0.55, -0.27, 0.009, BL);
+      box(m, PL(), -0.027, -0.015, -0.52, 0.027, 0.058, -0.27, [0.5, 0.28, 0.15]);
+      box(m, M(), -0.026, -0.03, -0.27, 0.026, 0.046, 0.06, BL);
+      box(m, M(), -0.023, 0.046, -0.22, 0.023, 0.053, 0.04, BL);
+      box(m, M(), -0.03, 0.0, -0.18, -0.026, 0.04, -0.05, BLD);                  // scope rail on the side
+      box(m, M(), -0.016, -0.12, -0.16, 0.016, -0.03, -0.08, BL);
+      // skeleton stock
+      tbox(m, WD(), 0, 0.0, 0.18, 0.034, 0.032, 0.25, -0.05, WOOD);
+      tbox(m, WD(), 0, -0.09, 0.17, 0.034, 0.03, 0.27, 0.22, WOOD);
+      box(m, WD(), -0.017, -0.12, 0.3, 0.017, 0.02, 0.34, WOOD);
+      tbox(m, WD(), 0, -0.07, 0.03, 0.028, 0.08, 0.036, -0.25, WOOD);
+      rearNotch(m, -0.24, 0.07); frontPost(m, -0.93, 0.07, 0.028);
+    },
   },
   m4: {
+    S: 0.088, rear: -0.03, muzzle: -0.6, grip: -0.3, rail: 0.066,
     build(m) {
-      zcyl(m, 'grit', 0, 0.02, -0.6, -0.36, 0.01, color(METAL));
-      m.box('grit', -0.026, -0.01, -0.4, 0.026, 0.05, -0.2, color(POLY));
-      m.box('grit', -0.026, -0.03, -0.2, 0.026, 0.055, 0.08, color('#3a3a36'));
-      m.box('grit', -0.012, 0.055, -0.4, 0.012, 0.065, 0.06, color(METAL_L));
-      m.rbox('grit', 0, -0.09, -0.1, 0.022, 0.13, 0.06, 0.12, color(POLY));
-      m.rbox('grit', 0, -0.07, 0.06, 0.025, 0.09, 0.035, 0, color(POLY));
-      m.box('grit', -0.012, 0.0, 0.08, 0.012, 0.03, 0.22, color(METAL));
-      m.box('grit', -0.03, -0.07, 0.18, 0.03, 0.035, 0.3, color(POLY));
-      m.box('grit', -0.004, 0.065, -0.58, 0.004, 0.09, -0.56, color(METAL));
-    }, sight: 0.085, muzzle: -0.6, grip: -0.3,
+      zcyl(m, M(), 0, 0.022, -0.61, -0.38, 0.009, BL);
+      zcyl(m, M(), 0, 0.022, -0.64, -0.6, 0.012, BLD, 8);                       // flash hider
+      zcyl(m, PL(), 0, 0.025, -0.38, -0.2, 0.026, POLY, 12);                      // round handguard
+      box(m, M(), -0.024, -0.025, -0.2, 0.024, 0.052, 0.07, [0.16, 0.16, 0.15]); // receiver
+      box(m, M(), -0.011, 0.052, -0.19, 0.011, 0.066, 0.05, BLD);               // flat-top rail
+      for (let z = -0.18; z < 0.04; z += 0.012) box(m, M(), -0.012, 0.066, z, 0.012, 0.069, z + 0.006, BLD);
+      tbox(m, PL(), 0, -0.1, -0.09, 0.022, 0.12, 0.06, 0.1, POLY);              // magazine
+      tbox(m, PL(), 0, -0.07, 0.06, 0.026, 0.085, 0.032, -0.3, POLY);           // grip
+      zcyl(m, M(), 0, 0.012, 0.07, 0.24, 0.014, BLD);                            // buffer tube
+      box(m, PL(), -0.02, -0.06, 0.18, 0.02, 0.03, 0.3, POLY);                   // collapsible stock
+      // front sight tower and folding rear aperture
+      box(m, M(), -0.008, 0.035, -0.37, 0.008, 0.06, -0.355, BLD);
+      frontPost(m, -0.362, 0.088, 0.06);
+      rearNotch(m, -0.03, 0.088, true);
+    },
   },
 };
 
-// Attachment meshes, positioned on a gun of the given model
+// Optics and muzzle devices on the gun. Returns the new sight line height.
 function attachmentMeshes(m, gun, spec) {
   const opt = gun.att.optic, muz = gun.att.muzzle, light = gun.att.light;
-  let sight = spec.sight;
+  let sight = spec.S;
   if (opt) {
     const a = opt.def.att;
-    const y = spec.sight + (a.zoom >= 3 ? 0.035 : 0.03);
+    const base = spec.rail;
     if (a.zoom >= 3) {
       const len = opt.id === 'hunting_scope' ? 0.34 : opt.id === 'acog' ? 0.16 : 0.26;
-      const r = opt.id === 'hunting_scope' ? 0.022 : 0.017;
-      zcyl(m, 'grit', 0, y, -0.12 - len, -0.12, r, color('#1e201e'), 10);
-      zcyl(m, 'grit', 0, y, -0.12 - len - 0.03, -0.12 - len, r * 1.35, color('#232523'), 10);
-      zcyl(m, 'grit', 0, y, -0.12, -0.08, r * 1.25, color('#232523'), 10);
-      m.box('grit', -0.012, spec.sight, -0.12 - len * 0.7, 0.012, y - r + 0.003, -0.12 - len * 0.3, color('#2a2c2a'));
-      if (opt.id === 'pso1') m.box('grit', -0.03, spec.sight - 0.01, -0.22, -0.01, y, -0.12, color('#2a2c2a'));
+      const r = opt.id === 'hunting_scope' ? 0.02 : 0.016;
+      const y = base + 0.045;
+      zcyl(m, M(), 0, y, -0.12 - len, -0.12, r, BLD, 12);
+      zcyl(m, M(), 0, y, -0.12 - len - 0.04, -0.12 - len, r * 1.45, BLD, 12, r);
+      zcyl(m, M(), 0, y, -0.12, -0.07, r * 1.3, BLD, 12);
+      box(m, M(), -0.01, base, -0.12 - len * 0.75, 0.01, y - r, -0.12 - len * 0.25, BLD);
+      if (opt.id === 'pso1') box(m, M(), -0.034, base - 0.02, -0.22, -0.012, y, -0.12, BLD);
+      sight = y;
     } else {
-      m.box('grit', -0.022, spec.sight, -0.2, 0.022, y + 0.02, -0.12, color('#2a2c2a'));
-      m.box('grit', -0.018, y - 0.012, -0.2, 0.018, y + 0.016, -0.195, color('#3a5a4a'));
+      // open red-dot sight: a frame you look through, with nothing in the middle
+      const y = base + 0.035;
+      box(m, M(), -0.016, base, -0.2, 0.016, base + 0.012, -0.1, BLD);
+      if (opt.id === 'm68') {
+        const prev = m.matrix;
+        m.setTransform(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, y, 0));
+        m.cyl(M(), 0, 0.1, 0, 0.02, 0.2, 0.02, 12, BLD, { cap: false });
+        m.setTransform(prev);
+      } else {
+        box(m, M(), -0.021, base + 0.012, -0.2, -0.017, y + 0.022, -0.17, BLD);
+        box(m, M(), 0.017, base + 0.012, -0.2, 0.021, y + 0.022, -0.17, BLD);
+        box(m, M(), -0.021, y + 0.018, -0.2, 0.021, y + 0.022, -0.17, BLD);
+      }
+      sight = y;
     }
-    sight = y;
   }
   if (muz) {
     const sup = muz.def.att.noise;
     const len = sup ? (gun.def.gun.model === 'pistol' ? 0.13 : 0.2) : 0.06;
-    zcyl(m, 'grit', 0, gun.def.gun.model === 'pistol' ? 0.012 : 0.02, spec.muzzle - len, spec.muzzle + 0.01, sup ? 0.02 : 0.015, color('#1c1d1c'), 8);
+    zcyl(m, M(), 0, gun.def.gun.model === 'pistol' ? 0.014 : 0.02, spec.muzzle - len, spec.muzzle + 0.01, sup ? 0.02 : 0.015, BLD, 12);
   }
-  if (light) {
-    zcyl(m, 'grit', 0.03, -0.005, spec.muzzle * 0.6 - 0.08, spec.muzzle * 0.6, 0.014, color('#2a2a28'), 8);
-  }
+  if (light) zcyl(m, M(), 0.032, -0.005, spec.muzzle * 0.6 - 0.08, spec.muzzle * 0.6, 0.014, BLD, 8);
   return sight;
 }
 
 const MELEE = {
-  kitchen_knife(m) { m.box('grit', -0.012, -0.05, -0.02, 0.012, 0.0, 0.08, color('#222')); m.box('grit', -0.003, -0.035, -0.22, 0.003, -0.005, -0.02, color('#b8bab8')); },
-  hunting_knife(m) { m.box('grit', -0.014, -0.05, -0.02, 0.014, 0.0, 0.09, color('#6a4a2a')); m.box('grit', -0.004, -0.04, -0.24, 0.004, 0.0, -0.02, color('#a8aaa8')); },
-  screwdriver(m) { m.box('grit', -0.014, -0.03, -0.02, 0.014, 0.0, 0.08, color('#c8a020')); zcyl(m, 'grit', 0, -0.015, -0.2, -0.02, 0.004, color('#a8aaa8')); },
-  hatchet(m) { m.box('grit', -0.014, -0.02, -0.38, 0.014, 0.01, 0.1, color('#7a5a34')); m.box('grit', -0.008, -0.02, -0.42, 0.008, 0.12, -0.32, color('#5a5c5a')); },
-  crowbar(m) { m.box('grit', -0.01, -0.01, -0.55, 0.01, 0.01, 0.12, color('#2a3a5a')); m.box('grit', -0.01, -0.01, -0.6, 0.01, 0.07, -0.55, color('#2a3a5a')); },
-  baseball_bat(m) { zcyl(m, 'grit', 0, 0, -0.65, 0.12, 0.028, color('#a8804a')); zcyl(m, 'grit', 0, 0, 0.0, 0.12, 0.018, color('#3a3030')); },
-  shovel(m) { zcyl(m, 'grit', 0, 0, -0.75, 0.15, 0.016, color('#7a5a34')); m.box('grit', -0.09, -0.01, -1.0, 0.09, 0.01, -0.75, color('#5a5c5a')); },
-  pipe_wrench(m) { m.box('grit', -0.014, -0.014, -0.35, 0.014, 0.014, 0.1, color('#8a2a22')); m.box('grit', -0.016, -0.02, -0.42, 0.016, 0.08, -0.33, color('#6a6c6a')); },
+  kitchen_knife(m) { box(m, PL(), -0.012, -0.05, -0.02, 0.012, 0.0, 0.08, POLY); box(m, M(), -0.002, -0.035, -0.22, 0.002, -0.005, -0.02, [0.8, 0.8, 0.8]); },
+  hunting_knife(m) { box(m, WD(), -0.014, -0.05, -0.02, 0.014, 0.0, 0.09, WOOD); box(m, M(), -0.003, -0.04, -0.24, 0.003, 0.0, -0.02, [0.75, 0.75, 0.75]); },
+  screwdriver(m) { box(m, PL(), -0.014, -0.03, -0.02, 0.014, 0.0, 0.08, [0.8, 0.6, 0.05]); zcyl(m, M(), 0, -0.015, -0.2, -0.02, 0.004, [0.7, 0.7, 0.7]); },
+  hatchet(m) { box(m, WD(), -0.014, -0.02, -0.38, 0.014, 0.01, 0.1, WOOD); box(m, M(), -0.008, -0.02, -0.42, 0.008, 0.12, -0.32, BL); },
+  crowbar(m) { box(m, M(), -0.01, -0.01, -0.55, 0.01, 0.01, 0.12, [0.1, 0.15, 0.3]); box(m, M(), -0.01, -0.01, -0.6, 0.01, 0.07, -0.55, [0.1, 0.15, 0.3]); },
+  baseball_bat(m) { zcyl(m, WD(), 0, 0, -0.65, 0.12, 0.028, WOOD, 10, 0.018); },
+  shovel(m) { zcyl(m, WD(), 0, 0, -0.75, 0.15, 0.016, WOOD); box(m, M(), -0.09, -0.01, -1.0, 0.09, 0.01, -0.75, BL); },
+  pipe_wrench(m) { box(m, M(), -0.014, -0.014, -0.35, 0.014, 0.014, 0.1, [0.5, 0.08, 0.06]); box(m, M(), -0.016, -0.02, -0.42, 0.016, 0.08, -0.33, BL); },
 };
 
 function hand(m, x, y, z, skin, glove) {
-  m.rbox('grit', x, y, z, 0.07, 0.07, 0.09, 0, color(glove || skin));
+  m.rbox(MAT.skin, x, y, z, 0.07, 0.07, 0.09, 0, color(glove || skin));
 }
+function sleeve(m, x, y, z, rot, col) { m.rbox(MAT.cloth, x, y, z, 0.085, 0.085, 0.3, rot, color(col)); }
 
-// Build the whole first-person view for what you're holding
 export function buildViewmodel(item, look) {
   const group = new THREE.Group();
   const holder = new THREE.Group();      // animated (recoil, swing, reload)
   group.add(holder);
   const m = new Mesher();
-  const sleeve = look.jacket || '#b8907a', skin = look.skin || '#c99d7d', glove = look.gloves;
+  const jacket = look.jacket || '#b8907a', skin = look.skin || '#c99d7d', glove = look.gloves;
   const info = { group, holder, sight: 0, muzzle: new THREE.Vector3(0, 0, -0.5), kind: 'fists', ads: new THREE.Vector3(0, -0.06, -0.3), hip: new THREE.Vector3(0.2, -0.2, -0.42) };
   const def = item?.def;
   if (def && def.gun) {
@@ -165,57 +248,55 @@ export function buildViewmodel(item, look) {
     spec.build(m);
     const sight = attachmentMeshes(m, item, spec);
     info.kind = 'gun';
-    info.muzzle.set(0, 0.015, spec.muzzle - 0.02);
-    // right hand on the grip, left hand on the foregrip
-    hand(m, 0, -0.07, 0.02, skin, glove);
-    m.rbox('grit', 0.03, -0.12, 0.16, 0.08, 0.08, 0.26, 0.25, color(sleeve));
-    if (spec.grip) {
-      hand(m, -0.01, -0.04, spec.grip, skin, glove);
-      m.rbox('grit', -0.09, -0.1, spec.grip + 0.17, 0.08, 0.08, 0.34, -0.5, color(sleeve));
-    } else {
-      hand(m, -0.03, -0.08, 0.0, skin, glove);
-      m.rbox('grit', -0.1, -0.13, 0.15, 0.08, 0.08, 0.26, -0.35, color(sleeve));
-    }
-    info.ads.set(0, -sight, def.gun.model === 'pistol' ? -0.33 : -0.2);
-    info.hip.set(0.2, -0.15, def.gun.model === 'pistol' ? -0.42 : -0.36);
+    info.muzzle.set(0, 0.02, spec.muzzle - 0.03);
+    const pistol = def.gun.model === 'pistol';
+    hand(m, 0, -0.07, pistol ? 0.02 : 0.03, skin, glove);
+    sleeve(m, 0.03, -0.12, pistol ? 0.17 : 0.18, 0.25, jacket);
+    if (spec.grip) { hand(m, -0.012, -0.03, spec.grip, skin, glove); sleeve(m, -0.09, -0.09, spec.grip + 0.18, -0.5, jacket); }
+    else { hand(m, -0.03, -0.08, 0.005, skin, glove); sleeve(m, -0.1, -0.13, 0.16, -0.35, jacket); }
+    // aiming: the sight line goes through your eye, with some eye relief behind the rear sight
+    const relief = pistol ? 0.36 : opticRelief(item) ?? 0.26;
+    const rear = item.att.optic ? -0.12 : spec.rear;
+    info.ads.set(0, -sight, -relief - rear);
+    info.hip.set(0.19, -0.15, pistol ? -0.42 : -0.3);
   } else if (def && MELEE[def.id]) {
     MELEE[def.id](m);
     hand(m, 0, -0.015, 0.04, skin, glove);
-    m.rbox('grit', 0.05, -0.07, 0.2, 0.08, 0.08, 0.28, 0.3, color(sleeve));
+    sleeve(m, 0.05, -0.07, 0.2, 0.3, jacket);
     info.kind = 'melee';
     info.hip.set(0.2, -0.2, -0.38);
   } else if (def) {
-    // any other item: held up in the right hand
     hand(m, 0, -0.03, 0.02, skin, glove);
-    m.rbox('grit', 0.05, -0.08, 0.17, 0.08, 0.08, 0.26, 0.3, color(sleeve));
+    sleeve(m, 0.05, -0.08, 0.17, 0.3, jacket);
     info.kind = 'item';
     info.hip.set(0.2, -0.22, -0.4);
   } else {
-    // fists
-    hand(m, 0.12, 0, 0, skin, glove);
-    m.rbox('grit', 0.16, -0.06, 0.16, 0.08, 0.08, 0.28, 0.3, color(sleeve));
-    hand(m, -0.12, 0, 0.02, skin, glove);
-    m.rbox('grit', -0.16, -0.06, 0.18, 0.08, 0.08, 0.28, -0.3, color(sleeve));
+    hand(m, 0.12, 0, 0, skin, glove); sleeve(m, 0.16, -0.06, 0.16, 0.3, jacket);
+    hand(m, -0.12, 0, 0.02, skin, glove); sleeve(m, -0.16, -0.06, 0.18, -0.3, jacket);
     info.hip.set(0, -0.42, -0.38);
   }
   const g = m.build({ castShadow: false, receiveShadow: false });
   holder.add(g);
-  // a small card for held non-weapon items
   if (def && info.kind === 'item' && item.iconMaterial) {
     const card = new THREE.Mesh(new THREE.PlaneGeometry(def.size[0] * 0.07, def.size[1] * 0.07), item.iconMaterial);
     card.position.set(0, 0.03, -0.03); card.rotation.y = 0.3;
     holder.add(card);
   }
-  // muzzle flash (hidden until firing)
   const flashMat = new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
-  const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), flashMat);
-  flash.scale.set(1, 1, 2.2);
+  const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), flashMat);
+  flash.scale.set(1, 1, 2.4);
   flash.position.copy(info.muzzle);
   flash.visible = false;
   holder.add(flash);
   info.flash = flash;
   group.position.copy(info.hip);
   return info;
+}
+
+function opticRelief(item) {
+  const o = item.att.optic;
+  if (!o) return null;
+  return o.def.att.zoom >= 3 ? 0.1 : 0.16;
 }
 
 // A gun on its own (for other people to carry), barrel along -Z

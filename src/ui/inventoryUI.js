@@ -85,7 +85,7 @@ export class InventoryUI {
 
   decorate(el, item) {
     const lvl = conditionLevel(item.cond);
-    if (lvl.key !== 'pristine' && !item.def.food && item.def.cat !== 'medical') {
+    if (lvl.key !== 'pristine' && !item.def.food && !['medical', 'ammo', 'magazine'].includes(item.def.cat)) {
       const b = document.createElement('i'); b.className = 'cond'; b.style.background = lvl.color; el.appendChild(b);
     }
     if (lvl.key === 'ruined') el.classList.add('ruined');
@@ -221,7 +221,7 @@ export class InventoryUI {
     const d = it.def;
     const lvl = conditionLevel(it.cond);
     const lines = [];
-    if (!d.food && d.cat !== 'medical') lines.push(`<span style="color:${lvl.color}">${lvl.label}</span>`);
+    if (!d.food && !['medical', 'ammo', 'magazine'].includes(d.cat)) lines.push(`<span style="color:${lvl.color}">${lvl.label}</span>`);
     if (d.insulation) lines.push(`Warmth ${Math.round(d.insulation * 100)}`);
     if (d.cargo) lines.push(`Storage ${d.cargo[0]}×${d.cargo[1]}`);
     if (d.food) lines.push(`Food +${d.food.energy}${d.food.water ? `, Water ${d.food.water > 0 ? '+' : ''}${d.food.water}` : ''}`);

@@ -2,17 +2,18 @@
 // interaction, survival and saving.
 
 import * as THREE from '../../lib/three.module.min.js';
-import { buildRegion } from '../world/region.js';
+import { buildPlan, MAP, PAGE } from '../world/plan.js';
+import { PagedWorld } from '../world/paged.js';
 import { initMaterials, MAT, shared, setAnisotropy, canvasTex } from '../render3d/materials.js';
 import { loadTextures } from '../render3d/textures.js';
 import { Terrain, TCHUNK } from '../render3d/terrain.js';
 import { Vegetation } from '../render3d/vegetation.js';
-import { buildBuilding, buildDoor, FURN_TOP } from '../render3d/buildings.js';
+import { buildBuilding, buildDoor, buildShell, FURN_TOP } from '../render3d/buildings.js';
 import { carMesh, poleMesh, wireLines, wellMesh, standMesh, chunkProps, sandbagMesh, containerMesh, tankMesh, barrierMesh, flagMesh } from '../render3d/props.js';
 import { Mesher, color } from '../render3d/mesher.js';
 import { moveCircle, circleHitsRects } from './collide.js';
 import { S } from '../world/tiles.js';
-import { spawnAllLoot, respawnLoot, starterKit } from '../items/loot.js';
+import { spawnBuildingLoot, spawnStandLoot, respawnLoot, starterKit } from '../items/loot.js';
 import { Equipment } from '../items/inventory.js';
 import { iconCanvas } from '../items/icons.js';
 import { PlayerInventory } from './playerInv.js';
@@ -27,6 +28,7 @@ import { Infected } from './infected.js';
 import { People } from './npc.js';
 import { G } from '../world/tiles.js';
 import { Environment } from './environment.js';
+import { Admin } from '../ui/admin.js';
 import * as sfx from '../audio/audio.js';
 
 const R = 0.28;           // player radius
@@ -46,6 +48,7 @@ export class Game {
     this.bodies = [];
     this.lives = 1;
     this.isDead = false;
+    this.admin = { god: false, infAmmo: false, invisible: false, speed: 1 };
   }
 
   async init(onProgress) {
@@ -76,6 +79,8 @@ export class Game {
     // Overcast late-autumn light
     this.hemi = new THREE.HemisphereLight(0xd4dade, 0x6a6250, 1.9);
     this.scene.add(this.hemi);
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
+    this.scene.add(this.ambientLight);
     this.sun = new THREE.DirectionalLight(0xfff0dc, 1.25);
     this.sun.castShadow = q.shadows > 0;
     this.sun.shadow.mapSize.set(q.shadows || 1024, q.shadows || 1024);
@@ -86,60 +91,37 @@ export class Game {
     this.scene.add(this.sun, this.sun.target);
     this.quality = q;
 
-    // ---- World -------------------------------------------------------------
-    const w = this.world = buildRegion();
+    // ---- World (streamed in 256 m pages around the player) -----------------
+    const w = this.world = new PagedWorld(buildPlan());
     const save = loadSave();
     if (save) restoreWorld(w, save);
-    else { for (const d of w.doors.values()) if (d.startOpen) d.open = true; spawnAllLoot(w); }
     this.bodies = save?.bodies || [];
     this.lives = save?.lives || 1;
+    this.doorsByBuilding = new Map();
+    for (const d of w.doors.values()) { if (!this.doorsByBuilding.has(d.building)) this.doorsByBuilding.set(d.building, []); this.doorsByBuilding.get(d.building).push(d); }
 
     this.env = new Environment(this, save?.env);
     this.terrain = new Terrain(w);
     this.veg = new Vegetation(w);
     this.static = new THREE.Group();
     this.scene.add(this.static);
-    this.buildings = [];
-    for (const b of w.buildings) {
-      const g = buildBuilding(w, b, this.terrain.tiles);
-      g.userData.building = b;
-      this.static.add(g);
-      this.buildings.push(g);
-    }
+    this.buildingMeshes = new Map();   // building id -> { lod, group, doors }
+    this.buildings = [];               // detailed building groups near you (for line of sight)
     this.doorMeshes = [];
-    for (const d of w.doors.values()) {
-      const b = w.buildings[d.building];
-      const pivot = buildDoor(w, d, b.floorY);
-      d.mesh = pivot;
-      if (d.open) pivot.rotation.y = d.closedRot + (d.tx % 2 ? Math.PI / 2 : -Math.PI / 2);
-      this.static.add(pivot);
-      this.doorMeshes.push(pivot);
-    }
-    for (const car of w.cars) this.static.add(carMesh(car, w.heightAt(car.x, car.y)));
-    for (const sb of w.sandbags || []) this.static.add(sandbagMesh(sb, w.heightAt(sb.x, sb.z)));
-    for (const c2 of w.containers || []) this.static.add(containerMesh(c2, w.heightAt(c2.x, c2.z)));
-    for (const t of w.tanks || []) this.static.add(tankMesh(t, w.heightAt(t.x, t.z)));
-    for (const b of w.barriers || []) this.static.add(barrierMesh(b, w.heightAt(b.x, b.z)));
-    for (const f of w.flags || []) this.static.add(flagMesh(f, w.heightAt(f.x, f.z)));
-    for (const p of w.props) {
-      if (p.type === 'pole') this.static.add(poleMesh(p.tx + 0.5, w.heightAt(p.tx + 0.5, p.ty + 0.5), p.ty + 0.5));
-      if (p.type === 'well') this.static.add(wellMesh(p.tx + 0.5, w.heightAt(p.tx + 0.5, p.ty + 0.5), p.ty + 0.5));
-    }
-    wireLines(w, this.static);
-    for (const s of w.stands) {
-      s.groundY = w.heightAt(s.x, s.z);
-      s.ladder = { x: s.x + Math.cos(s.angle) * 1.5, z: s.z + Math.sin(s.angle) * 1.5 };
-      this.static.add(standMesh(s, s.groundY));
-    }
+    this.propList = this.collectProps();
+    this.propMeshes = new Map();
+    this.tvList = [];
     this.water();
-    this.tvs();
-    this.drawBodies();
+    this.tvLightsInit();
 
     // ---- Player -------------------------------------------------------------
     const saved = save && !save.dead ? save.player : null;
-    const spawn = saved && !circleHitsRects(w, saved, R) ? saved : this.randomSpawn();
+    const spawn = saved || this.randomSpawn();
+    w.loadNow(spawn.x, spawn.y, 300, (pg) => this.onPageReady(pg));
     this.player = { x: spawn.x, y: spawn.y, angle: spawn.angle || 0, pitch: 0, feetY: 0, vy: 0, crouch: 0, bob: 0, standing: null };
+    if (circleHitsRects(w, this.player, R)) this.unstick(this.player);
     this.player.feetY = this.groundAt(this.player.x, this.player.y);
+    this.drawBodies();
     this.survival = new Survival(saved ? save.survival : null);
     this.inv = new PlayerInventory(this, saved ? Equipment.fromJSON(save.equipment) : new Equipment());
     if (!saved) this.inv.wearStarter(starterKit());
@@ -148,6 +130,7 @@ export class Game {
     this.combat = new Combat(this);
     this.infected = new Infected(this);
     this.people = new People(this);
+    this.adminUI = new Admin(this);
 
     // ---- Input hooks ----------------------------------------------------------
     c.interactHandler = () => this.interact();
@@ -177,48 +160,172 @@ export class Game {
     this.timers = { save: 0, loot: 0, items: 0, target: 0, fps: 0, status: 0 };
     this.target = null;
 
-    // build the chunks around the player before the first frame
+    // build the buildings and chunks around the player before the first frame
+    for (let i = 0; i < 80; i++) this.streamBuildings();
+    this.streamProps();
+    this.spawnPendingLoot();
     for (let i = 0; i < 200; i++) if (!this.streamChunks(true)) break;
     this.syncItems();
     if (!saved) setTimeout(() => this.controls.toast(save ? 'You wake up somewhere new...' : 'You wake up by the road. Find food, water and warm clothes.', 4500), 600);
 
     this.last = performance.now();
-    const loop = (t) => { this.frame(t); requestAnimationFrame(loop); };
+    const loop = (t) => {
+      requestAnimationFrame(loop);
+      try { this.frame(t); } catch (e) { if (!this._errShown) { this._errShown = true; console.error(e); this.controls.toast('Error: ' + e.message, 6000); } }
+    };
     requestAnimationFrame(loop);
   }
 
   // ---- Scenery helpers -------------------------------------------------------
+  // The sea: one large water plane that follows you along the coast
   water() {
-    const w = this.world;
-    const m = new Mesher();
-    for (let y = 0; y < w.height; y++) for (let x = 0; x < w.width; x++) {
-      if (w.ground[w.idx(x, y)] !== 10) continue;
-      const L = w.waterLevel;
-      m.quad(MAT.water, [x - 0.3, L, y + 1.3], [x + 1.3, L, y + 1.3], [x + 1.3, L, y - 0.3], [x - 0.3, L, y - 0.3], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1]);
-    }
-    const g = m.build({ castShadow: false });
-    this.static.add(g);
+    const geo = new THREE.PlaneGeometry(1600, 1600);
+    geo.rotateX(-Math.PI / 2);
+    this.sea = new THREE.Mesh(geo, MAT.water);
+    this.sea.position.y = -0.25;
+    this.sea.receiveShadow = true;
+    this.scene.add(this.sea);
   }
 
-  tvs() {
-    const w = this.world;
+  // TVs share two flickering lights (more lights would slow every material down)
+  tvLightsInit() {
     const { c, ctx } = makeCanvas(16, 12);
     this.tvCanvas = { c, ctx };
     this.tvTex = canvasTex(c, { repeat: false });
-    this.tvLights = [];
-    for (const tv of w.tvs) {
-      const tx = Math.floor(tv.x), ty = Math.floor(tv.y);
-      const b = w.buildings[w.buildingAt(tx, ty)];
-      const fy = b ? b.floorY : w.heightAt(tx, ty);
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshBasicMaterial({ map: this.tvTex }));
-      screen.position.set(tx + 0.5, fy + 0.7, ty + 0.338);
-      screen.rotation.y = Math.PI;
-      this.static.add(screen);
-      const light = new THREE.PointLight(0xa8c0e0, 1.2, 6, 1.5);
-      light.position.set(tx + 0.5, fy + 0.8, ty - 0.2);
-      this.static.add(light);
-      this.tvLights.push(light);
+    this.tvLights = [new THREE.PointLight(0xa8c0e0, 0, 6, 1.5), new THREE.PointLight(0xa8c0e0, 0, 6, 1.5)];
+    for (const l of this.tvLights) this.scene.add(l);
+  }
+
+  // Every static prop on the map, created only when you get close
+  collectProps() {
+    const w = this.world, P = w.plan, list = [];
+    const add = (x, z, make) => list.push({ x, z, make });
+    for (const car of P.cars) add(car.x, car.y, () => carMesh(car, w.heightAt(car.x, car.y)));
+    for (const sb of P.sandbags) add(sb.x, sb.z, () => sandbagMesh(sb, w.heightAt(sb.x, sb.z)));
+    for (const c2 of P.containers) add(c2.x, c2.z, () => containerMesh(c2, w.heightAt(c2.x, c2.z)));
+    for (const t of P.tanks) add(t.x, t.z, () => tankMesh(t, w.heightAt(t.x, t.z)));
+    for (const b of P.barriers) add(b.x, b.z, () => barrierMesh(b, w.heightAt(b.x, b.z)));
+    for (const f of P.flags) add(f.x, f.z, () => flagMesh(f, w.heightAt(f.x, f.z)));
+    for (const wl of P.wells) add(wl.tx + 0.5, wl.ty + 0.5, () => wellMesh(wl.tx + 0.5, w.heightAt(wl.tx + 0.5, wl.ty + 0.5), wl.ty + 0.5));
+    for (const st of w.stands) {
+      st.ladder = { x: st.x + Math.cos(st.angle) * 1.5, z: st.z + Math.sin(st.angle) * 1.5 };
+      add(st.x, st.z, () => { st.groundY = w.heightAt(st.x, st.z); return standMesh(st, st.groundY); });
     }
+    // spatial buckets (256 m)
+    const grid = new Map();
+    for (const it of list) { const k = Math.floor(it.z / PAGE) * 1000 + Math.floor(it.x / PAGE); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(it); }
+    return grid;
+  }
+
+  onPageReady(pg) {
+    // fresh loot the first time an area is visited
+    this.pendingLoot = true;
+    for (const tv of pg.tvs) this.tvList.push(tv);
+  }
+
+  // Loot for buildings and stands whose ground is now fully generated
+  spawnPendingLoot() {
+    const w = this.world, p = this.player, now = Date.now();
+    for (const pg of w.pages.values()) {
+      if (!pg.ready || pg.lootDone) continue;
+      const reg = w.byPage.get(pg.py * (MAP / PAGE) + pg.px);
+      let all = true;
+      for (const b of reg ? reg.buildings : []) {
+        if (b.lootTime !== undefined || b.x < pg.x0 || b.y < pg.y0 || b.x >= pg.x0 + PAGE || b.y >= pg.y0 + PAGE) continue;
+        if (!(w.ready(b.x, b.y) && w.ready(b.x + b.w - 1, b.y + b.h - 1))) { all = false; continue; }
+        b.lootTime = now; spawnBuildingLoot(w, b);
+      }
+      for (const st of reg ? reg.stands : []) {
+        const i = w.stands.indexOf(st);
+        if (st.lootTime === undefined) { st.groundY = w.heightAt(st.x, st.z); st.lootTime = now; spawnStandLoot(w, st, i); }
+      }
+      if (all) pg.lootDone = true;
+    }
+  }
+
+  // Buildings: detailed when close, a simple shell further away, nothing beyond
+  streamBuildings() {
+    const w = this.world, p = this.player;
+    const near = 130, far = Math.max(this.quality.view * 2.4, 360);
+    const seen = new Set();
+    let built = 0;
+    for (const pg of w.pages.values()) {
+      const reg = w.byPage.get(pg.py * (MAP / PAGE) + pg.px);
+      if (!reg) continue;
+      for (const b of reg.buildings) {
+        if (seen.has(b.id)) continue;
+        seen.add(b.id);
+        const d = Math.hypot(Math.max(b.x - p.x, 0, p.x - (b.x + b.w)), Math.max(b.y - p.y, 0, p.y - (b.y + b.h)));
+        const ready = w.ready(b.x, b.y) && w.ready(b.x + b.w - 1, b.y + b.h - 1);
+        const want = d < near && ready ? 2 : d < far ? 1 : 0;
+        const cur = this.buildingMeshes.get(b.id);
+        if ((cur ? cur.lod : 0) === want) continue;
+        if (want && built >= 2) continue;
+        if (cur) this.removeBuilding(b.id, cur);
+        if (!want) continue;
+        built++;
+        w.buildingFloorY(b);
+        if (want === 2) {
+          const g = buildBuilding(w, b, this.terrain.tiles);
+          g.userData.building = b;
+          this.static.add(g); this.buildings.push(g);
+          const doors = [];
+          for (const d2 of this.doorsByBuilding.get(b.id) || []) {
+            const pivot = buildDoor(w, d2, b.floorY);
+            d2.mesh = pivot;
+            if (d2.open) pivot.rotation.y = d2.closedRot + (d2.tx % 2 ? Math.PI / 2 : -Math.PI / 2);
+            this.static.add(pivot); this.doorMeshes.push(pivot); doors.push(pivot);
+          }
+          this.buildingMeshes.set(b.id, { lod: 2, group: g, doors });
+        } else {
+          const g = buildShell(b);
+          this.static.add(g);
+          this.buildingMeshes.set(b.id, { lod: 1, group: g, doors: [] });
+        }
+      }
+    }
+    for (const [id, cur] of this.buildingMeshes) if (!seen.has(id)) this.removeBuilding(id, cur);
+  }
+
+  removeBuilding(id, cur) {
+    this.static.remove(cur.group);
+    cur.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    if (cur.lod === 2) {
+      this.buildings = this.buildings.filter((g) => g !== cur.group);
+      for (const dm of cur.doors) { this.static.remove(dm); dm.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+      this.doorMeshes = this.doorMeshes.filter((dm) => !cur.doors.includes(dm));
+      for (const d2 of this.doorsByBuilding.get(id) || []) d2.mesh = null;
+    }
+    this.buildingMeshes.delete(id);
+  }
+
+  streamProps() {
+    const p = this.player, R2 = Math.max(this.quality.view * 2.4, 360);
+    const cx = Math.floor(p.x / PAGE), cz = Math.floor(p.y / PAGE);
+    const want = new Set();
+    for (let gz = cz - 2; gz <= cz + 2; gz++) for (let gx = cx - 2; gx <= cx + 2; gx++) for (const it of this.propList.get(gz * 1000 + gx) || []) {
+      if (Math.hypot(it.x - p.x, it.z - p.y) > R2 || !this.world.ready(it.x, it.z)) continue;
+      want.add(it);
+      if (!this.propMeshes.has(it)) { const m = it.make(); this.static.add(m); this.propMeshes.set(it, m); }
+    }
+    for (const [it, m] of this.propMeshes) if (!want.has(it)) { this.static.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.propMeshes.delete(it); }
+  }
+
+  // push the player out of anything they spawned inside
+  unstick(p) {
+    for (let r = 0.5; r < 12; r += 0.5) for (let a = 0; a < 6.28; a += 0.5) {
+      const c = { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r };
+      if (!circleHitsRects(this.world, c, R)) { p.x = c.x; p.y = c.y; return; }
+    }
+  }
+
+  // Teleport (admin tools): load the area first
+  teleport(x, z) {
+    const p = this.player;
+    this.world.loadNow(x, z, 260, (pg) => this.onPageReady(pg));
+    p.x = x; p.y = z; p.standing = null; p.vy = 0;
+    if (circleHitsRects(this.world, p, R)) this.unstick(p);
+    p.feetY = this.groundAt(p.x, p.y);
   }
 
   drawBodies() {
@@ -259,7 +366,7 @@ export class Game {
   randomSpawn() {
     const pts = this.world.spawnPoints;
     const [x, y] = pts[Math.floor(Math.random() * pts.length)];
-    return { x, y, angle: Math.random() * Math.PI * 2 };
+    return { x, y, angle: -Math.PI / 2 + (Math.random() - 0.5) };
   }
 
   // ---- Chunk streaming -----------------------------------------------------------
@@ -267,7 +374,9 @@ export class Game {
     const p = this.player;
     const view = this.quality.view * (this.viewBoost || 1), grassR = this.quality.grass;
     const pcx = Math.floor(p.x / TCHUNK), pcy = Math.floor(p.y / TCHUNK);
-    const maxC = Math.ceil(this.world.width / TCHUNK);
+    const maxC = Math.ceil(MAP / TCHUNK);
+    // prefer chunks in the direction you're looking
+    const fx = Math.cos(p.angle), fz = Math.sin(p.angle);
     const span = Math.ceil(view / TCHUNK) + 1;
     let best = null, bestD = Infinity;
     for (let cy = pcy - span; cy <= pcy + span; cy++) for (let cx = pcx - span; cx <= pcx + span; cx++) {
@@ -275,10 +384,13 @@ export class Game {
       const d = Math.hypot((cx + 0.5) * TCHUNK - p.x, (cy + 0.5) * TCHUNK - p.y);
       if (d > view + TCHUNK * 0.75) continue;
       const key = `${cx},${cy}`;
+      if (!this.world.ready(cx * TCHUNK + 1, cy * TCHUNK + 1)) continue;
       const ch = this.chunks.get(key);
       const want = d < grassR + TCHUNK * 0.7 ? 2 : d < 80 ? 1 : 0;
       if (ch && ch.detail === want) continue;
-      if (d < bestD) { bestD = d; best = { cx, cy, key, want, ch }; }
+      const dot = d > 1 ? (((cx + 0.5) * TCHUNK - p.x) * fx + ((cy + 0.5) * TCHUNK - p.y) * fz) / d : 1;
+      const score = d - (dot > 0.3 ? 60 : 0) + (ch ? 25 : 0);
+      if (score < bestD) { bestD = score; best = { cx, cy, key, want, ch }; }
     }
     // unload far chunks
     for (const [key, ch] of this.chunks) {
@@ -389,7 +501,7 @@ export class Game {
     }
     // things you don't need to aim at precisely
     if (p.standing) return { kind: 'climbdown' };
-    for (const s of this.world.stands) if (Math.hypot(s.ladder.x - p.x, s.ladder.z - p.y) < 1.3) return { kind: 'climb', stand: s };
+    for (const s of this.world.stands) if (Math.abs(s.x - p.x) < 4 && Math.abs(s.z - p.y) < 4 && Math.hypot(s.ladder.x - p.x, s.ladder.z - p.y) < 1.3) return { kind: 'climb', stand: s };
     if (this.inv.nearWater()) return { kind: 'water' };
     const n = this.inv.vicinity().length;
     if (n) return { kind: 'search', n };
@@ -501,6 +613,32 @@ export class Game {
     } else this.torch.intensity = 0;
   }
 
+  // The two TV lights go to the nearest TVs that are on; screens show static
+  placeTvs() {
+    const p = this.player;
+    if (!this.tvScreens) this.tvScreens = new Map();
+    const near = this.tvList.filter((tv) => Math.abs(tv.x - p.x) < 40 && Math.abs(tv.y - p.y) < 40 && this.world.ready(tv.x, tv.y));
+    for (const tv of near) if (!this.tvScreens.has(tv)) {
+      const b = this.world.buildings[this.world.buildingAt(Math.floor(tv.x), Math.floor(tv.y))];
+      const fy = b ? this.world.buildingFloorY(b) : this.world.heightAt(tv.x, tv.y);
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshBasicMaterial({ map: this.tvTex }));
+      screen.position.set(Math.floor(tv.x) + 0.5, fy + 0.7, Math.floor(tv.y) + 0.338);
+      screen.rotation.y = Math.PI;
+      tv.fy = fy;
+      this.scene.add(screen);
+      this.tvScreens.set(tv, screen);
+    }
+    for (const [tv, m] of this.tvScreens) if (!near.includes(tv)) { this.scene.remove(m); m.geometry.dispose(); this.tvScreens.delete(tv); }
+    near.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+    this.tvLights.forEach((l, i) => {
+      const tv = near[i];
+      if (tv) { l.position.set(Math.floor(tv.x) + 0.5, (tv.fy || 0) + 0.8, Math.floor(tv.y) - 0.2); l.intensity = 0.8 + Math.random() * 0.9; } else l.intensity = 0;
+    });
+    const { ctx } = this.tvCanvas;
+    for (let y = 0; y < 12; y++) for (let x = 0; x < 16; x++) { const v = 80 + Math.floor(Math.random() * 170); ctx.fillStyle = `rgb(${v},${v},${v + 15})`; ctx.fillRect(x, y, 1, 1); }
+    this.tvTex.needsUpdate = true;
+  }
+
   // ---- Senses, surfaces, getting hurt -------------------------------------------
   surfaceAt(x, z) {
     const w = this.world;
@@ -529,7 +667,7 @@ export class Game {
   }
 
   playerHit(dmg, bleed, from, cause = 'infected') {
-    if (this.isDead) return;
+    if (this.isDead || this.admin.god) return;
     const sv = this.survival;
     const helmet = this.inv.eq.slots.head?.def.armor || 0;
     sv.health = Math.max(0, sv.health - dmg * (1 - helmet * 0.3));
@@ -605,7 +743,7 @@ export class Game {
       const m = Math.hypot(jx, jy);
       if (m > 0.01) {
         running = !!c.run && !crouching;
-        const speed = crouching ? CROUCH * Math.min(1, m + 0.2) : running ? RUN : WALK * (0.4 + 0.6 * m);
+        const speed = (crouching ? CROUCH * Math.min(1, m + 0.2) : running ? RUN : WALK * (0.4 + 0.6 * m)) * this.admin.speed;
         const fx = Math.cos(p.angle), fz = Math.sin(p.angle);
         const rx = -Math.sin(p.angle), rz = Math.cos(p.angle);
         const fwd = -jy / m, side = jx / m;
@@ -691,16 +829,17 @@ export class Game {
 
     // TV static
     this.timers.tv = (this.timers.tv || 0) + dt;
-    if (this.tvLights.length && this.timers.tv > 0.08) {
+    if (this.timers.tv > 0.08) {
       this.timers.tv = 0;
-      const { ctx } = this.tvCanvas;
-      for (let y = 0; y < 12; y++) for (let x = 0; x < 16; x++) { const v = 80 + Math.floor(Math.random() * 170); ctx.fillStyle = `rgb(${v},${v},${v + 15})`; ctx.fillRect(x, y, 1, 1); }
-      this.tvTex.needsUpdate = true;
-      for (const l of this.tvLights) l.intensity = 0.8 + Math.random() * 0.9;
+      this.placeTvs();
     }
 
     // World streaming
+    w.update(p.x, p.y, 420, 5, (pg) => this.onPageReady(pg));
     this.streamChunks(false);
+    this.timers.stream = (this.timers.stream || 0) + dt;
+    if (this.timers.stream > 0.35) { this.timers.stream = 0; this.streamBuildings(); this.streamProps(); if (this.pendingLoot) { this.pendingLoot = false; this.spawnPendingLoot(); } }
+    this.sea.position.set(Math.round(cam.position.x / 50) * 50, -0.25, Math.round(cam.position.z / 50) * 50);
 
     // Interaction target
     this.timers.target += dt;
@@ -721,7 +860,7 @@ export class Game {
     if (!c.simPaused) this.env.update(dt);
     const vis = this.env.visibility;
     const far = Math.max(28, (this.combat.scoped ? Math.max(this.quality.view * 2.2, 330) : this.quality.view) * vis);
-    if (this.scene.fog.far !== far) { this.scene.fog.far = far; this.scene.fog.near = far * 0.25; this.camera.far = far + 20; this.camera.updateProjectionMatrix(); }
+    if (this.scene.fog.far !== far) { this.scene.fog.far = far; this.scene.fog.near = far * 0.3; this.camera.far = far + 20; this.camera.updateProjectionMatrix(); }
     this.viewBoost = this.combat.scoped ? far / this.quality.view : 1;
 
     // Survival
@@ -731,13 +870,14 @@ export class Game {
     sfx.setRain(this.env.rainLevel, inside >= 0);
     this.updateLight(dt);
     // let your eyes adjust indoors
-    const wantHemi = this.env.ambient * (inside >= 0 ? 1.9 : 1.3);
+    const wantHemi = this.env.ambient * (inside >= 0 ? 1.7 : 1.15);
     this.hemi.intensity += (wantHemi - this.hemi.intensity) * Math.min(1, dt * 2);
     if (!c.simPaused && !this.isDead) {
       const events = this.survival.update(dt, { moving, running, indoors: inside >= 0, insulation: this.inv.eq.insulation(), airC: this.env.airTemp(), rain: this.env.rainLevel, waterproof: this.inv.eq.waterproof() });
       this.timers.status += dt;
       if (events.length || this.timers.status > 1) { this.timers.status = 0; this.status.handle(events, this.survival); }
       this.wearClothes(dt, moving, running);
+      if (this.admin.god) Object.assign(this.survival, { health: 100, energy: 100, water: 100, heat: 0, bleed: 0, wet: 0 });
       if (this.survival.dead) this.die();
     }
 

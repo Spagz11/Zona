@@ -157,17 +157,23 @@ export class Vegetation {
     this.models['grass:1'] = [crossQuads(MAT.grass, 0.8, 0.5), crossQuads(MAT.grass_dry, 0.8, 0.55)];
     this.models['tallgrass:1'] = this.models['tallgrass:0'] = [crossQuads(MAT.grass_dry, 1.0, 0.8, 3)];
     this.models['fern:1'] = this.models['fern:0'] = [crossQuads(MAT.fern, 0.9, 0.75, 3)];
-    this.buckets = new Map();
-    const add = (x, z, o) => {
-      const k = `${Math.floor(x / TCHUNK)},${Math.floor(z / TCHUNK)}`;
-      if (!this.buckets.has(k)) this.buckets.set(k, []);
-      this.buckets.get(k).push(o);
-    };
-    for (const t of world.trees) add(t.x, t.z, { kind: t.kind, v: t.v, x: t.x, z: t.z, s: t.scale, rot: t.rot });
-    for (const r of world.rocks) add(r.x, r.z, { kind: 'rock', v: Math.floor(r.rot) % 2, x: r.x, z: r.z, s: r.s, rot: r.rot });
-    for (const l of world.logs) add(l.x, l.z, { kind: 'log', v: 0, x: l.x, z: l.z, sx: l.len, sy: l.r, sz: l.r, rot: l.angle, lift: l.r * 0.7 });
-    for (const s of world.stumps) add(s.x, s.z, { kind: 'stump', v: 0, x: s.x, z: s.z, sx: s.r, sy: 1, sz: s.r, rot: 0 });
-    for (const p of world.props3d) if (p.type === 'tallgrass') add(p.x, p.y, { kind: 'tallgrass', v: 0, x: p.x, z: p.y, s: 0.8 + p.r * 0.5, rot: p.r * 6.28 });
+  }
+
+  // objects for one chunk, from the page that holds it
+  chunkObjects(cx, cy) {
+    const w = this.world;
+    const x0 = cx * TCHUNK, y0 = cy * TCHUNK;
+    const pg = w.pageXY(x0, y0);
+    if (!pg) return [];
+    if (!pg.vegBuckets) {
+      pg.vegBuckets = new Map();
+      const add = (x, z, o) => { const k = `${Math.floor(x / TCHUNK)},${Math.floor(z / TCHUNK)}`; if (!pg.vegBuckets.has(k)) pg.vegBuckets.set(k, []); pg.vegBuckets.get(k).push(o); };
+      for (const t of pg.trees) add(t.x, t.z, { kind: t.kind, v: t.v, x: t.x, z: t.z, s: t.scale, rot: t.rot });
+      for (const r of pg.rocks) add(r.x, r.z, { kind: 'rock', v: Math.floor(r.rot) % 2, x: r.x, z: r.z, s: r.s, rot: r.rot });
+      for (const l of pg.logs) add(l.x, l.z, { kind: 'log', v: 0, x: l.x, z: l.z, sx: l.len, sy: l.r, sz: l.r, rot: l.angle, lift: l.r * 0.7 });
+      for (const st of pg.stumps) add(st.x, st.z, { kind: 'stump', v: 0, x: st.x, z: st.z, sx: st.r, sy: 1, sz: st.r, rot: 0 });
+    }
+    return pg.vegBuckets.get(`${cx},${cy}`) || [];
   }
 
   // detail: 0 far, 1 near, 2 near with grass
@@ -175,7 +181,7 @@ export class Vegetation {
     const w = this.world;
     const lod = detail >= 1 ? 1 : 0;
     const group = new THREE.Group();
-    const list = (this.buckets.get(`${cx},${cy}`) || []).slice();
+    const list = this.chunkObjects(cx, cy).slice();
     const x0 = cx * TCHUNK, y0 = cy * TCHUNK;
     for (let ty = y0; ty < y0 + TCHUNK; ty++) for (let tx = x0; tx < x0 + TCHUNK; tx++) {
       if (!w.inBounds(tx, ty)) continue;

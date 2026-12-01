@@ -6,7 +6,7 @@ import * as THREE from '../../lib/three.module.min.js';
 import { makeCanvas } from '../render/art.js';
 import { mulberry32 } from '../rng.js';
 
-const SURFACES = ['grass', 'grass2', 'forest', 'forest2', 'dirt', 'gravel', 'asphalt', 'soil', 'planks', 'brick', 'brick2', 'plaster', 'panel', 'canvas',
+const SURFACES = ['sand', 'metal_plain', 'grass', 'grass2', 'forest', 'forest2', 'dirt', 'gravel', 'asphalt', 'soil', 'planks', 'brick', 'brick2', 'plaster', 'panel', 'canvas',
   'roof_metal', 'roof_rust', 'roof_tiles', 'roof_slate', 'tar', 'floor_wood', 'floor_tile', 'concrete', 'bark_pine', 'bark', 'rock', 'metal_rust', 'metal_green'];
 const NORMALS = ['grass', 'forest', 'dirt', 'gravel', 'asphalt', 'planks', 'brick', 'plaster', 'panel', 'roof_metal', 'roof_tiles', 'bark_pine', 'bark', 'rock'];
 

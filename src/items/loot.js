@@ -12,11 +12,11 @@ const T = {
   wardrobe: { tshirt: 3, striped_shirt: 2, hoodie: 3, track_jacket: 2, raincoat: 2, quilted_jacket: 2, jeans: 3, track_pants: 3, cargo_pants: 1, sneakers: 2, work_boots: 1, knit_cap: 2, ushanka: 1.5, baseball_cap: 2, wool_gloves: 2, school_bag: 4, tourist_bag: 2.5, hunting_bag: 0.6, hunting_vest: 1, sewing_kit: 1 },
   shop: { ammo_9x18: 0.8, ammo_12ga: 1, beans: 6, tushonka: 5, sardines: 6, peaches: 5, crackers: 6, chocolate: 6, bread: 3, soda: 8, water_bottle: 7, vodka: 5, matches: 4, battery: 4, duct_tape: 2, can_opener: 2, painkillers: 2, vitamins: 2 },
   farm: { izh43: 1, ammo_12ga: 2, mosin: 0.35, ammo_762x54: 0.7, cz527: 0.25, ammo_762x39: 0.4, hatchet: 3, shovel: 3, crowbar: 2, pipe_wrench: 2, screwdriver: 3, duct_tape: 3, whetstone: 3, leather_kit: 2, work_gloves: 4, rubber_boots: 3, work_boots: 2, quilted_jacket: 3, cargo_pants: 3, hunting_vest: 1.5, hunting_bag: 1.3, tourist_bag: 2, school_bag: 1, canteen: 1.5, potato: 4, apple: 2, matches: 3, flashlight: 2, battery: 2, vodka: 2, rags: 3 },
-  military: { akm: 2, mag_akm: 4.5, mountain_bag: 0.4, hunting_bag: 0.8, tourist_bag: 1, ammo_762x39: 4, svd: 0.25, mag_svd: 0.4, ammo_762x54: 1.5, m4: 0.3, mag_stanag: 0.6, ammo_556: 1.5, kobra: 1, pso1: 0.4, acog: 0.2, m68: 0.4, ak_suppressor: 0.3, ak_compensator: 0.6, m4_suppressor: 0.2, weapon_light: 0.6, gorka_jacket: 1, gorka_pants: 1, military_boots: 1.5, military_helmet: 1.2, first_aid: 1, bandage: 2, canteen: 1.5, tushonka: 2, mosin: 0.6, pu_scope: 0.4, sks: 0.8, kedr: 0.6, makarov: 0.8, gun_kit: 0.8 },
+  military: { akm: 2, mag_akm: 4.5, raid_bag: 0.35, mountain_bag: 0.4, hunting_bag: 0.8, tourist_bag: 1, ammo_762x39: 4, svd: 0.25, mag_svd: 0.4, ammo_762x54: 1.5, m4: 0.3, mag_stanag: 0.6, ammo_556: 1.5, kobra: 1, pso1: 0.4, acog: 0.2, m68: 0.4, ak_suppressor: 0.3, ak_compensator: 0.6, m4_suppressor: 0.2, weapon_light: 0.6, gorka_jacket: 1, gorka_pants: 1, military_boots: 1.5, military_helmet: 1.2, first_aid: 1, bandage: 2, canteen: 1.5, tushonka: 2, mosin: 0.6, pu_scope: 0.4, sks: 0.8, kedr: 0.6, makarov: 0.8, gun_kit: 0.8 },
   mess: { tushonka: 4, beans: 3, crackers: 2, water_bottle: 2, canteen: 2, soda: 1, bread: 2, kitchen_knife: 1, can_opener: 1 },
   medical: { first_aid: 2, bandage: 4, painkillers: 3, vitamins: 2, rags: 2, water_bottle: 1 },
   // the platform at the top of a hunting stand
-  stand: { mosin: 1, cz527: 0.9, sks: 0.4, izh43: 0.4, ammo_762x54: 3, ammo_762x39: 3, ammo_12ga: 1.5, hunting_scope: 1.3, pu_scope: 1.1, mag_cz527: 1.6, hunting_vest: 1.2, hunting_bag: 0.6, canteen: 1, hunting_knife: 1, tushonka: 1, gun_kit: 0.6, quilted_jacket: 0.5, matches: 0.8, water_bottle: 0.8 },
+  stand: { raid_bag: 0.08, mosin: 1, cz527: 0.9, sks: 0.4, izh43: 0.4, ammo_762x54: 3, ammo_762x39: 3, ammo_12ga: 1.5, hunting_scope: 1.3, pu_scope: 1.1, mag_cz527: 1.6, hunting_vest: 1.2, hunting_bag: 0.6, canteen: 1, hunting_knife: 1, tushonka: 1, gun_kit: 0.6, quilted_jacket: 0.5, matches: 0.8, water_bottle: 0.8 },
   hunter: { mosin: 0.7, cz527: 0.5, sks: 0.4, izh43: 0.7, ammo_762x54: 1.5, ammo_762x39: 1.5, ammo_12ga: 1.5, mag_cz527: 1.5, hunting_scope: 1, pu_scope: 0.9, hunting_knife: 1, hunting_vest: 1, hunting_bag: 0.6, canteen: 1, matches: 1.5, tushonka: 1.5, gun_kit: 0.4, quilted_jacket: 0.8, rubber_boots: 0.6 },
   police: { makarov: 2.5, mag_makarov: 3.5, mag_kedr: 1.5, ammo_9x18: 3, kedr: 1.2, mag_kedr: 1, pistol_suppressor: 0.3, weapon_light: 1, akm: 0.3, mag_akm: 0.3, ammo_762x39: 1, gun_kit: 0.6, military_helmet: 0.4, police_jacket: 4, first_aid: 2, bandage: 4, painkillers: 3, flashlight: 4, battery: 4, canteen: 3, crowbar: 2, military_boots: 1.5, gorka_jacket: 0.6, gorka_pants: 0.6, hunting_knife: 1.5, duct_tape: 2, water_bottle: 3, tushonka: 3, baseball_cap: 1, mountain_bag: 0.25, cargo_pants: 2 },
 };
@@ -39,7 +39,7 @@ export function makeLoot(id, rand = Math.random) {
   const def = ITEMS[id];
   const r = rand();
   const cond = r < 0.4 ? 70 + rand() * 30 : r < 0.7 ? 50 + rand() * 20 : r < 0.9 ? 30 + rand() * 20 : 5 + rand() * 25;
-  const opts = { cond: def.cat === 'food' || def.cat === 'medical' ? 100 : cond };
+  const opts = { cond: ['food', 'medical', 'ammo', 'magazine'].includes(def.cat) ? 100 : cond };
   if (def.stack) opts.qty = 1 + Math.floor(rand() * def.stack);
   if (def.liquid) { const f = rand(); opts.qty = f < 0.3 ? 0 : Math.round(def.liquid.capacity * (0.25 + rand() * 0.75) / 50) * 50; }
   if (def.kit) opts.qty = 1 + Math.floor(rand() * def.uses);
@@ -115,19 +115,21 @@ export function respawnLoot(world, player, now = Date.now()) {
     const dx = Math.max(x0 - player.x, 0, player.x - x1), dy = Math.max(y0 - player.y, 0, player.y - y1);
     return Math.hypot(dx, dy) > d;
   };
+  const loaded = (x0, y0, x1, y1) => !world.ready || (world.ready(x0, y0) && world.ready(x1, y1));
   for (const b of world.buildings) {
-    if (now - (b.lootTime || 0) < LOOT_CYCLE || !far(b.x, b.y, b.x + b.w, b.y + b.h, 25)) continue;
+    if (b.lootTime === undefined && world.ready) continue;
+    if (now - (b.lootTime || 0) < LOOT_CYCLE || !far(b.x, b.y, b.x + b.w, b.y + b.h, 25) || !loaded(b.x, b.y, b.x + b.w - 1, b.y + b.h - 1)) continue;
     world.items = world.items.filter((e) => !(e.spawned && e.b === b.id));
     spawnBuildingLoot(world, b);
     b.lootTime = now;
   }
   world.stands.forEach((s, i) => {
-    if (now - (s.lootTime || 0) < LOOT_CYCLE || !far(s.x, s.z, s.x, s.z, 20)) return;
+    if ((s.lootTime === undefined && world.ready) || now - (s.lootTime || 0) < LOOT_CYCLE || !far(s.x, s.z, s.x, s.z, 20) || !loaded(s.x, s.z, s.x, s.z)) return;
     world.items = world.items.filter((e) => !(e.spawned && e.st === i));
     spawnStandLoot(world, s, i);
     s.lootTime = now;
   });
-  if (now - (world.gardenTime || 0) >= LOOT_CYCLE) {
+  if (!world.pages && now - (world.gardenTime || 0) >= LOOT_CYCLE) {
     world.items = world.items.filter((e) => !(e.garden && far(e.x, e.y, e.x, e.y, 30)));
     const before = world.items.length;
     spawnGardenLoot(world);

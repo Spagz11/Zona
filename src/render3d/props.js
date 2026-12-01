@@ -53,7 +53,7 @@ export function carMesh(car, y) {
   if (car.military) return truckMesh(car, y);
   const m = new Mesher();
   const burnt = car.variant >= CAR_COLORS.length;
-  const body = color(burnt ? '#2e2a26' : CAR_COLORS[car.variant]);
+  const body = color(burnt ? '#544c44' : CAR_COLORS[car.variant]);
   const glass = color(burnt ? '#111' : '#25313a');
   const rand = mulberry32(car.variant * 31 + Math.floor(car.x * 7));
   // long axis along local Z (front at -Z)
@@ -150,7 +150,7 @@ export function standMesh(s, groundY) {
 
 // Fences, junk props: built per terrain chunk
 export function chunkProps(world, cx, cy) {
-  const m = new Mesher();
+  const m = new Mesher().origin(cx * TCHUNK, cy * TCHUNK);
   const x0 = cx * TCHUNK, y0 = cy * TCHUNK;
   const wood = color('#a8875f');
   for (let ty = y0; ty < y0 + TCHUNK; ty++) for (let tx = x0; tx < x0 + TCHUNK; tx++) {
@@ -165,15 +165,9 @@ export function chunkProps(world, cx, cy) {
       if (conn & 1) m.box('wood', tx + 0.47, y + ry, ty, tx + 0.53, y + ry + 0.1, ty + 0.5, wood);
     }
   }
-  if (!world.props3dBuckets) {
-    world.props3dBuckets = new Map();
-    for (const p of world.props3d) {
-      const k = `${Math.floor(p.x / TCHUNK)},${Math.floor(p.y / TCHUNK)}`;
-      if (!world.props3dBuckets.has(k)) world.props3dBuckets.set(k, []);
-      world.props3dBuckets.get(k).push(p);
-    }
-  }
-  for (const p of world.props3dBuckets.get(`${cx},${cy}`) || []) {
+  const pg = world.pageXY ? world.pageXY(x0, y0) : null;
+  for (const p of pg ? pg.props3d : []) {
+    if (p.x < x0 || p.x >= x0 + TCHUNK || p.y < y0 || p.y >= y0 + TCHUNK) continue;
     const r = mulberry32(Math.floor(p.r * 1e6));
     const y = world.heightAt(p.x, p.y);
     const b = world.buildingAt(Math.floor(p.x), Math.floor(p.y));
