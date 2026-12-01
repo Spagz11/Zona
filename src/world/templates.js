@@ -309,3 +309,179 @@ add('medTent', { wall: 4, floor: 7, floor2: 7, roofs: ['canvas'], rows: [
   'W..h...W',
   'WWWDWWWW',
 ] });
+
+// ---- Bigger map: public buildings, port, airfield and more (storeys > 1 get upper floors on the outside) ----
+add('church', { wall: 2, floor: 6, floor2: 5, roofs: ['metal_green'], storeys: 2, special: 'church', rows: [
+  'WWWWWGGWWWWW',
+  'W....nn....W',
+  'W..........W',
+  'G..........G',
+  'W.hh....hh.W',
+  'W.hh....hh.W',
+  'G.hh....hh.G',
+  'W.hh....hh.W',
+  'W.hh....hh.W',
+  'G..........G',
+  'W..........W',
+  'WWWW....WWWW',
+  'W..W....WA.W',
+  'W..D....D..W',
+  'WWWWWDDWWWWW',
+] });
+add('chapel', { wall: 0, floor: 5, floor2: 5, roofs: ['metal_green'], storeys: 1, special: 'chapel', rows: [
+  'WWWGWWW',
+  'W..n..W',
+  'G.....G',
+  'W.h.h.W',
+  'W.h.h.W',
+  'WWWDWWW',
+] });
+add('hospital', { wall: 2, floor: 6, floor2: 8, roofs: ['flat'], storeys: 3, rows: [
+  'WWGGWWGGWWGGWWGGWWGGWWGGWWGGWW',
+  'WBb.BbWBb.BbWLL.TTWuuW,,,,,,yW',
+  'W.....W.....W.....W,,W,,TT,,,W',
+  'WBb.BbWBb.BbWh....W,tW,,TT,,,G',
+  'W.....W.....W.....W,,W,,,,,,LW',
+  'WWWDWWWWWDWWWWWDWWWDWWWWWDWWWW',
+  'W............................W',
+  'D............................D',
+  'W............................W',
+  'WWWDWWWWWDWWWWWDWWWWWDWWWWDWWW',
+  'W.....W.....WCC..kW.T.hWnn...W',
+  'WBb.BbWBb.BbW....RW.T..W.T.h.W',
+  'W.....W.....W....hW.h..WT....G',
+  'WBb.BbWBb.BbWS..S.WL...W..LL.W',
+  'WWGGWWGGWWGGWWGGWWGGWWWWGGWWWW',
+] });
+add('school', { wall: 2, floor: 5, floor2: 8, roofs: ['flat', 'metal_green'], storeys: 2, rows: [
+  'WWGGGWWGGGWWWWGGGWWGGGWW',
+  'WT.T.T.T.WnWWT.T.T.T.T.W',
+  'Wh.h.h.h.W.Wh.h.h.h.h..W',
+  'WT.T.T.T.W.WT.T.T.T.T..W',
+  'Wh.h.h.h.W.Wh.h.h.h.h..G',
+  'W......T.W.W.......T...W',
+  'WWWWDWWWWW.WWWWWWDWWWWWW',
+  'D......................D',
+  'WWWWDWWWWWWWWWWDWWWWWWWW',
+  'W,,tW..CC..hT..W.LL.AnnW',
+  'W,,tW......hT..W.......G',
+  'WWWWWWWGGWWWWWWWWWGGWWWW',
+] });
+add('apartment', { wall: 3, floor: 5, floor2: 6, roofs: ['flat'], storeys: 5, rows: [
+  'WWGGWWGGWWWGGWWGGWWWGGWWGGWWWGGWWGGW',
+  'WBb.WA.BbW.WBb.WA.BbW.WBb.WA.BbW...W',
+  'W...W....W.W...W....W.W...W....W...W',
+  'W...D....W.W...D....W.W...D....W...W',
+  'WWDWWWWDWW.WWDWWWWDWW.WWDWWWWDWW...W',
+  'W......F.D.D......F.D.D......F.D...W',
+  'WKC.v....W.WKC.v....W.WKC.v....W...W',
+  'WWWWWWWWWW.WWWWWWWWWW.WWWWWWWWWW...W',
+  'W,,tW,,uWW.W,,tW,,uWW.W,,tW,,uWW...W',
+  'WWWWWWWWWWDWWWWWWWWWWDWWWWWWWWWWWDWW',
+] });
+add('postOffice', { wall: 2, floor: 8, floor2: 7, roofs: ['slate', 'metal_green'], storeys: 1, rows: [
+  'WWGGWWGGWWWW',
+  'W.CCCC..W.xW',
+  'W.......D.xW',
+  'G.......WWWW',
+  'W.T.h...WS.W',
+  'W.......D..W',
+  'WWWDDWWWWWWW',
+] });
+add('fireStation', { wall: 1, floor: 7, floor2: 8, roofs: ['flat'], storeys: 2, rows: [
+  'WWWWWWWWWWWWWGGWWW',
+  'W.......W.LLLL...W',
+  'W.......W........G',
+  'W.......D...T.h..W',
+  'W.......W...T.h..W',
+  'W.......WWWDWWWWWW',
+  'Wo......W,,tW..BbW',
+  'Wo......W,,,D....W',
+  'WWDDDDWWWWWWWWDWWW',
+] });
+add('gasKiosk', { wall: 2, floor: 8, floor2: 7, roofs: ['flat'], storeys: 1, rows: [
+  'WWGGGWWW',
+  'WS.S.WxW',
+  'W....D.W',
+  'WCC..WoW',
+  'WWDWWWWW',
+] });
+add('cowshed', { wall: 1, floor: 7, floor2: 7, roofs: ['metal_rust', 'slate'], storeys: 1, rows: [
+  'WWGWWGWWGWWGWWGWWGWWGWWGWWW',
+  'WHH....HH....HH....HH...HHW',
+  'W.........................W',
+  'D.........................D',
+  'W.........................W',
+  'WHH....HH....HH....HH..oowW',
+  'WWGWWGWWGWWGWWGWWGWWGWWGWWW',
+] });
+add('portOffice', { wall: 2, floor: 8, floor2: 6, roofs: ['flat'], storeys: 2, rows: [
+  'WWGGWWGGWWGGWW',
+  'WT.h.WnnA.T.hW',
+  'WT...W......yW',
+  'W....D......LG',
+  'WWDWWWWWDWWWWW',
+  'W............D',
+  'W,,tWS.SWCC..W',
+  'WWWWWWWWWWWGGW',
+] });
+add('bigWarehouse', { wall: 5, floor: 7, floor2: 7, roofs: ['metal_rust', 'metal_green'], storeys: 2, rows: [
+  'WWWWWWWWWWWWWWWWWWWWWWWW',
+  'WxxSSSS....SSSS....xxooW',
+  'Wxx....................W',
+  'W..SSSS....SSSS....SS..W',
+  'W......................W',
+  'D......................D',
+  'D......................D',
+  'W..SSSS....SSSS....SS..W',
+  'W......................W',
+  'Wxx....xx......ww....xxW',
+  'WxxooWWW...............W',
+  'W..LLW,D.....xx......ooW',
+  'WWWWWWWWWDDDDWWWWDDDDWWW',
+] });
+add('terminal', { wall: 2, floor: 6, floor2: 8, roofs: ['flat'], storeys: 2, rows: [
+  'WWGGGGWWGGGGWWGGGGWWGGGGWW',
+  'W.hhhh..hhhh..hhhh..CCC.LW',
+  'W.......................LW',
+  'D........................D',
+  'W.hhhh..hhhh..hhhh......SW',
+  'W.......................SW',
+  'WWWDWWWWWWDWWWWWWWDWWWWWWW',
+  'WT.hWnn.TWLLW,,tW,,tW.xx.W',
+  'WT..W...hW..W,,,W,,,D.xo.W',
+  'WWGGWWGGWWWWWWWWWWWWWWWWWW',
+] });
+add('controlTower', { wall: 3, floor: 8, floor2: 7, roofs: ['flat'], storeys: 4, special: 'tower', rows: [
+  'WWGGWWW',
+  'WT.h.LW',
+  'G.....G',
+  'WnT.h.W',
+  'WWWDWWW',
+] });
+add('sawmill', { wall: 0, floor: 7, floor2: 7, roofs: ['metal_rust'], storeys: 1, rows: [
+  'WWWWWWWWWWWWWWWWWWWW',
+  'Www...xx....HH...wwW',
+  'W..................W',
+  'D..................D',
+  'W..................W',
+  'Wxx....ww....xx..ooW',
+  'WWWGWWWWWDWWWWWGWWWW',
+] });
+add('canteen', { wall: 2, floor: 6, floor2: 6, roofs: ['flat', 'slate'], storeys: 1, rows: [
+  'WWGGWWGGWWGGWW',
+  'W.TT..TT..WKRW',
+  'W.hh..hh..WC.W',
+  'G.........D.kW',
+  'W.TT..TT..WCCW',
+  'W.hh..hh..W.oW',
+  'WWWDWWWWWWWWWW',
+] });
+add('huntLodge', { wall: 0, floor: 5, floor2: 5, roofs: ['metal_rust', 'shingle'], storeys: 1, rows: [
+  'WWGWWWGWW',
+  'WBb.WK.oW',
+  'W...D...W',
+  'WBb.WT.hW',
+  'WA..W.T.G',
+  'WWWWWDWWW',
+] });

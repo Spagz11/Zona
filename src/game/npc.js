@@ -314,7 +314,7 @@ export class People {
     const w = game.world;
     this.groups = [];
     // soldiers hold every military site: some stand guard, some patrol the base roads
-    const SOLDIERS = { base: 8, airfield: 6, checkpoint: 3, camp: 4 };
+    const SOLDIERS = { base: 8, airfield: 7, checkpoint: 3, camp: 4, radar: 2 };
     for (const st of w.settlements) if (SOLDIERS[st.kind] && st.bounds) this.groups.push({ faction: 'soldier', count: SOLDIERS[st.kind], area: st.bounds, site: st, respawn: 12 });
     // bandits and survivors travel the roads near you
     this.groups.push({ faction: 'bandit', count: 3, roads: true, respawn: 10 });

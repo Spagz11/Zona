@@ -294,14 +294,14 @@ export class Infected {
     this.list = [];
     const w = game.world;
     // a group of infected for every settlement, sized by what it is
-    const COUNT = { town: 22, village: 11, hamlet: 5, base: 16, airfield: 12, checkpoint: 4, camp: 8 };
-    const KIND = { base: 'military', airfield: 'military', checkpoint: 'military', camp: 'military' };
+    const COUNT = { town: 26, port: 26, village: 12, hamlet: 5, base: 16, airfield: 14, checkpoint: 4, camp: 8, farm: 5, radar: 3, huntcamp: 2, church: 2, sawmill: 3, fuel: 2 };
+    const KIND = { base: 'military', airfield: 'military', checkpoint: 'military', camp: 'military', radar: 'military' };
     this.zones = (w.settlements || []).filter((s) => s.bounds).map((s) => {
       const b = s.bounds;
       return { x: (b.x0 + b.x1) / 2, z: (b.y0 + b.y1) / 2, r: Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2, count: COUNT[s.kind] || 6, kind: KIND[s.kind] || 'civilian' };
     });
     // police in towns
-    for (const s of w.settlements || []) if (s.kind === 'town' && s.bounds) this.zones.push({ x: s.x, z: s.z, r: 40, count: 2, kind: 'police' });
+    for (const s of w.settlements || []) if ((s.kind === 'town' || s.kind === 'port') && s.bounds) this.zones.push({ x: s.x, z: s.z, r: 40, count: 2, kind: 'police' });
     // a few wanderers in the wilds wherever you are
     this.wild = { x: 0, z: 0, r: 120, count: 4, kind: 'civilian', wild: true };
     this.zones.push(this.wild);

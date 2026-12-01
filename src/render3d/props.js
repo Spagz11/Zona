@@ -8,7 +8,8 @@ import { mulberry32 } from '../rng.js';
 import { MAT } from './materials.js';
 import { TCHUNK } from './terrain.js';
 
-const CAR_COLORS = ['#5d6b5a', '#7a6e52', '#4c5a6e', '#7d4038', '#8a8a82', '#6a5a3e'];
+// typical faded Soviet car colours: beige, white, sky blue, cherry, olive green, yellow
+const CAR_COLORS = ['#c4b089', '#d6d4ca', '#7f9db4', '#6e2626', '#5a6e4e', '#c9a64a'];
 
 // Army truck: cab plus a canvas-covered cargo bed
 function truckMesh(car, y) {
@@ -49,39 +50,74 @@ export function sandbagMesh(s, y) {
   return g;
 }
 
+// Lada-style Soviet sedan (VAZ "Zhiguli" proportions): long bonnet and boot, upright
+// greenhouse with thin pillars, chrome bumpers, round headlights, wheel arches.
 export function carMesh(car, y) {
   if (car.military) return truckMesh(car, y);
   const m = new Mesher();
   const burnt = car.variant >= CAR_COLORS.length;
-  const body = color(burnt ? '#544c44' : CAR_COLORS[car.variant]);
-  const glass = color(burnt ? '#111' : '#25313a');
   const rand = mulberry32(car.variant * 31 + Math.floor(car.x * 7));
-  // long axis along local Z (front at -Z)
-  m.box('grit', -0.85, 0.35, -2.1, 0.85, 0.95, 2.1, body);
-  m.box('grit', -0.75, 0.95, -0.7, 0.75, 1.42, 1.05, body.map((v) => v * 1.05));
-  // windows (slightly proud of the cabin)
-  m.box('grit', -0.72, 1.0, -0.72, 0.72, 1.36, -0.69, glass);
-  m.box('grit', -0.72, 1.0, 1.04, 0.72, 1.36, 1.07, glass);
-  m.box('grit', -0.77, 1.0, -0.6, -0.74, 1.36, 0.95, glass);
-  m.box('grit', 0.74, 1.0, -0.6, 0.77, 1.36, 0.95, glass);
-  // wheels
-  for (const [wx, wz] of [[-0.82, -1.35], [0.82, -1.35], [-0.82, 1.35], [0.82, 1.35]]) {
-    const mat = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(wx, 0.33, wz);
+  const PAINT = MAT.gunPoly;
+  const body = burnt ? color('#3a3430') : color(CAR_COLORS[car.variant]);
+  const glass = [1, 1, 1], chrome = color(burnt ? '#2a2a28' : '#b8bab8'), black = color('#121314'), trim = color('#2a2b2c');
+  const L = 2.05, W = 0.81;            // half length / half width
+  // lower body (sills to waistline), slightly tapered ends
+  m.box(PAINT, -W, 0.3, -L + 0.12, W, 0.86, L - 0.1, body);
+  m.box(PAINT, -W + 0.04, 0.34, -L, W - 0.04, 0.8, -L + 0.12, body);
+  m.box(PAINT, -W + 0.04, 0.34, L - 0.1, W - 0.04, 0.84, L, body);
+  // bonnet and boot lids (slightly raised panels)
+  m.box(PAINT, -W + 0.06, 0.86, -L + 0.08, W - 0.06, 0.9, -0.62, body.map((v) => v * 1.04));
+  m.box(PAINT, -W + 0.06, 0.86, 0.98, W - 0.06, 0.92, L - 0.06, body.map((v) => v * 1.04));
+  // greenhouse: pillars, roof, and glass set just inside
+  const cab = [[-0.62, 0.9], [0.98, 0.9]], top = 1.36;
+  m.box(PAINT, -W + 0.1, top, -0.3, W - 0.1, top + 0.05, 0.78, body);                         // roof
+  for (const sx of [-1, 1]) {
+    m.box(PAINT, sx * (W - 0.12) - 0.035, 0.9, -0.62, sx * (W - 0.12) + 0.035, top, -0.3 - 0.02, body);   // A pillar (slanted look)
+    m.box(PAINT, sx * (W - 0.1) - 0.035, 0.9, 0.2, sx * (W - 0.1) + 0.035, top, 0.27, body);            // B pillar
+    m.box(PAINT, sx * (W - 0.1) - 0.05, 0.9, 0.72, sx * (W - 0.1) + 0.05, top, 0.98, body);              // C pillar
+    m.box('glass', sx * (W - 0.11) - 0.01, 0.92, -0.58, sx * (W - 0.11) + 0.01, top - 0.02, 0.72, glass); // side windows
+    m.box(PAINT, sx * W - 0.012, 0.6, -1.2, sx * W + 0.012, 0.64, 1.6, chrome);                           // side moulding
+    m.box(PAINT, sx * (W + 0.05) - 0.03, 0.92, -0.58, sx * (W + 0.05) + 0.03, 1.0, -0.48, black);         // mirror
+  }
+  m.setTransform(new THREE.Matrix4().makeRotationX(0.5).setPosition(0, 0.9, -0.48));
+  m.box('glass', -W + 0.12, 0, -0.01, W - 0.12, 0.52, 0.01, glass);                           // windscreen (raked)
+  m.setTransform(null);
+  m.setTransform(new THREE.Matrix4().makeRotationX(-0.45).setPosition(0, 0.92, 0.88));
+  m.box('glass', -W + 0.12, 0, -0.01, W - 0.12, 0.5, 0.01, glass);                            // rear window
+  m.setTransform(null);
+  m.box(PAINT, -W + 0.15, 0.6, -0.5, W - 0.15, 0.9, 0.9, color('#2a2420'));                   // interior shadow
+  // wheel arches (dark) and wheels with hubcaps
+  for (const [wx, wz] of [[-1, -1.28], [1, -1.28], [-1, 1.25], [1, 1.25]]) {
+    m.box('grit', wx * W - 0.02, 0.3, wz - 0.42, wx * W + 0.02, 0.72, wz + 0.42, black);
+    const mat = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(wx * (W - 0.1), 0.3, wz);
     m.setTransform(mat);
-    m.cyl('grit', 0, -0.12, 0, 0.33, 0.12, 0.33, 8, color(burnt ? '#1a1a1a' : '#141414'));
+    m.cyl('grit', 0, -0.11, 0, 0.3, 0.11, 0.3, 12, color('#161616'));
+    m.cyl(PAINT, 0, 0.11 * wx, 0, 0.16, 0.115 * wx, 0.16, 10, burnt ? black : color('#a8aaa8'));
     m.setTransform(null);
   }
-  // lights and bumpers
-  m.box('grit', -0.7, 0.6, -2.13, -0.4, 0.75, -2.1, color(burnt ? '#333' : '#d8d4b8'));
-  m.box('grit', 0.4, 0.6, -2.13, 0.7, 0.75, -2.1, color(burnt ? '#333' : '#d8d4b8'));
-  m.box('grit', -0.88, 0.35, -2.2, 0.88, 0.5, -2.1, color('#3a3a36'));
-  m.box('grit', -0.88, 0.35, 2.1, 0.88, 0.5, 2.2, color('#3a3a36'));
-  // rust patches
-  for (let i = 0; i < (burnt ? 10 : 4); i++) m.box('grit', -0.6 + rand() * 1.0, 0.951, -2 + rand() * 1.2, -0.4 + rand() * 1.0, 0.955, -1.6 + rand() * 1.2, color('#6a4a2a'));
+  // front: grille, round twin headlights, chrome bumper with over-riders
+  m.box(PAINT, -0.5, 0.56, -L - 0.01, 0.5, 0.76, -L + 0.02, trim);
+  for (let i = 0; i < 4; i++) m.box(PAINT, -0.48, 0.58 + i * 0.05, -L - 0.02, 0.48, 0.6 + i * 0.05, -L, chrome);
+  for (const x of [-0.66, -0.52, 0.52, 0.66]) {
+    m.setTransform(new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(x, 0.66, -L));
+    m.cyl(PAINT, 0, -0.03, 0, 0.065, 0.0, 0.065, 10, burnt ? trim : color('#e8e6d8'));
+    m.setTransform(null);
+  }
+  m.box(PAINT, -W + 0.02, 0.36, -L - 0.1, W - 0.02, 0.48, -L + 0.02, chrome);
+  for (const x of [-0.35, 0.35]) m.box(PAINT, x - 0.04, 0.33, -L - 0.12, x + 0.04, 0.56, -L - 0.08, chrome);
+  m.box(PAINT, -0.26, 0.38, -L - 0.11, 0.26, 0.5, -L - 0.1, color('#e8e6dc'));                // number plate
+  // back: tail lights, bumper, plate
+  for (const sx of [-1, 1]) { m.box(PAINT, sx * 0.72 - 0.14, 0.6, L - 0.01, sx * 0.72 + 0.14, 0.78, L + 0.01, color(burnt ? '#2a1a18' : '#8a1a14')); m.box(PAINT, sx * 0.72 - 0.14, 0.56, L - 0.01, sx * 0.72 + 0.14, 0.6, L + 0.01, color('#c8a040')); }
+  m.box(PAINT, -W + 0.02, 0.36, L - 0.02, W - 0.02, 0.48, L + 0.1, chrome);
+  m.box(PAINT, -0.26, 0.5, L + 0.01, 0.26, 0.62, L + 0.02, color('#e8e6dc'));
+  // rust and dirt patches along the sills and wheel arches
+  const rust = color('#6a3e22');
+  for (let i = 0; i < (burnt ? 14 : 5); i++) { const sx = rand() < 0.5 ? -1 : 1, z = -L + rand() * 2 * L, h = 0.06 + rand() * 0.15; m.box(PAINT, sx * W - 0.013, 0.31, z, sx * W + 0.013, 0.31 + h, z + 0.15 + rand() * 0.3, rust); }
+  if (burnt) for (let i = 0; i < 8; i++) { const x = -0.6 + rand() * 1.2, z = -1.8 + rand() * 3.4; m.box(PAINT, x, 0.905, z, x + 0.2 + rand() * 0.3, 0.915, z + 0.2 + rand() * 0.3, rust); }
   const g = m.build();
-  g.position.set(car.x, y + (burnt ? -0.15 : 0), car.y);
+  g.position.set(car.x, y + (burnt ? -0.12 : 0), car.y);
   g.rotation.y = -(car.angle * Math.PI) / 180;
-  if (burnt) g.rotation.z = 0.03;
+  if (burnt || rand() < 0.3) g.rotation.z = (rand() - 0.5) * 0.06;     // a flat tyre or two
   return g;
 }
 
@@ -116,13 +152,38 @@ export function wireLines(world, scene) {
   scene.add(lines);
 }
 
+// Traditional Russian village well: a square log frame, two posts with a little
+// gable roof, a winch drum with a crank, and a bucket on the rim
 export function wellMesh(x, y, z) {
   const m = new Mesher();
-  m.cyl('grit', 0, -0.3, 0, 0.75, 0.8, 0.75, 10, color('#7a776c'), { colTop: color('#6a675c') });
-  m.cyl('grit', 0, 0.79, 0, 0.55, 0.81, 0.55, 10, color('#1a1e20'));
-  for (const s of [-1, 1]) m.box('wood', s * 0.7 - 0.06, 0.8, -0.06, s * 0.7 + 0.06, 2.1, 0.06, color('#6a4b30'));
-  m.box('wood', -0.85, 2.05, -0.5, 0.85, 2.15, 0.5, color('#5a4a3a'));
-  m.box('wood', -0.75, 1.5, -0.04, 0.75, 1.58, 0.04, color('#4a3a2a'));
+  const log = color('#8a6a4a'), dark = color('#4a3a2a'), roofC = color('#5a6a5a');
+  // log frame: alternating rounds of logs, ends crossing at the corners
+  for (let k = 0; k < 7; k++) {
+    const yy = k * 0.14 + 0.07, along = k % 2 === 0;
+    for (const side of [-1, 1]) {
+      const mat = along ? new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, yy, side * 0.5) : new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(side * 0.5, yy, 0);
+      m.setTransform(mat);
+      m.cyl('wood', 0, -0.68, 0, 0.075, 0.68, 0.075, 7, log.map((v) => v * (0.9 + (k % 3) * 0.06)), { colTop: color('#b09070') });
+      m.setTransform(null);
+    }
+  }
+  m.box('grit', -0.42, 0.85, -0.42, 0.42, 0.86, 0.42, color('#0c0e10'));        // the dark water shaft
+  // posts and roof
+  for (const s of [-1, 1]) m.box('wood', s * 0.62 - 0.06, 0, -0.06, s * 0.62 + 0.06, 2.0, 0.06, dark);
+  for (const s of [-1, 1]) {
+    const rm = new THREE.Matrix4().makeRotationX(s * 0.62).setPosition(0, 2.18, s * 0.33);
+    m.setTransform(rm);
+    m.box('wood', -0.85, -0.02, -0.42, 0.85, 0.02, 0.42, roofC);
+    m.setTransform(null);
+  }
+  for (const s of [-1, 1]) { m.tri('wood', [s * 0.8, 1.92, -0.66], [s * 0.8, 1.92, 0.66], [s * 0.8, 2.45, 0], dark); m.tri('wood', [s * 0.8, 1.92, 0.66], [s * 0.8, 1.92, -0.66], [s * 0.8, 2.45, 0], dark); }
+  // winch drum, crank, chain and bucket
+  const drum = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 1.45, 0);
+  m.setTransform(drum); m.cyl('wood', 0, -0.56, 0, 0.11, 0.56, 0.11, 8, log); m.setTransform(null);
+  m.box('grit', 0.62, 1.42, -0.02, 0.85, 1.48, 0.02, color('#3a3a38'));
+  m.box('grit', 0.82, 1.2, -0.02, 0.86, 1.48, 0.02, color('#3a3a38'));
+  m.box('grit', -0.01, 1.0, -0.01, 0.01, 1.34, 0.01, color('#5a5a58'));
+  m.cyl(MAT.car, 0.3, 0.98, 0.32, 0.13, 1.22, 0.15, 10, color('#8a8e8a'));
   const g = m.build();
   g.position.set(x, y, z);
   return g;
@@ -201,10 +262,13 @@ export function chunkProps(world, cx, cy) {
 // ---- Military base props ---------------------------------------------------------
 export function containerMesh(c, y) {
   const m = new Mesher();
-  const col = color(c.color).map((v) => v * 1.9);
-  m.box(MAT.car, -3.0, 0, -1.2, 3.0, 2.55, 1.2, col);
-  for (let i = -2.8; i <= 2.8; i += 0.35) m.box(MAT.car, i, 0.1, -1.24, i + 0.12, 2.45, -1.2, col.map((v) => v * 0.85));
-  for (let i = -2.8; i <= 2.8; i += 0.35) m.box(MAT.car, i, 0.1, 1.2, i + 0.12, 2.45, 1.24, col.map((v) => v * 0.85));
+  // 20 ft shipping container: painted corrugated steel, door end with locking bars
+  const col = color(c.color).map((v) => v * 1.6), P = MAT.gunPoly;
+  m.box(P, -3.0, 0, -1.2, 3.0, 2.55, 1.2, col);
+  for (let i = -2.8; i <= 2.8; i += 0.3) { m.box(P, i, 0.1, -1.235, i + 0.13, 2.45, -1.2, col.map((v) => v * 0.82)); m.box(P, i, 0.1, 1.2, i + 0.13, 2.45, 1.235, col.map((v) => v * 0.82)); }
+  m.box(P, -3.04, 0, -1.24, -2.9, 2.6, 1.24, col.map((v) => v * 0.7)); m.box(P, 2.9, 0, -1.24, 3.04, 2.6, 1.24, col.map((v) => v * 0.7));
+  for (const z of [-0.8, -0.35, 0.35, 0.8]) m.box(P, 3.04, 0.1, z - 0.025, 3.07, 2.45, z + 0.025, color('#2a2a28'));
+  for (let i = 0; i < 4; i++) m.box(P, -2.5 + i * 1.4, 2.0, -1.24, -2.1 + i * 1.4, 2.5, -1.236, color('#6a3e22'));   // rust streaks
   const g = m.build();
   g.position.set(c.x, y, c.z);
   g.rotation.y = c.rot ? Math.PI / 2 : 0;
@@ -213,7 +277,7 @@ export function containerMesh(c, y) {
 export function tankMesh(t, y) {
   const m = new Mesher();
   m.setTransform(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 1.4, 0));
-  m.cyl(MAT.car, 0, -2.9, 0, 1.15, 2.9, 1.15, 14, [1.5, 1.55, 1.4], { colTop: [1.3, 1.3, 1.2] });
+  m.cyl(MAT.gunPoly, 0, -2.9, 0, 1.15, 2.9, 1.15, 16, color('#b8bcb4'), { colTop: color('#a8aca4') });
   m.setTransform(null);
   for (const x of [-2, 0, 2]) m.box('grit', x - 0.15, 0, -0.9, x + 0.15, 0.6, 0.9, [0.5, 0.5, 0.48]);
   const g = m.build();

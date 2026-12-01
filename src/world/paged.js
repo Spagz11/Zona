@@ -10,6 +10,7 @@ import { G, S, NATURAL, FURN_INDEX, FURN_CODES, FURNITURE } from './tiles.js';
 import { TEMPLATES } from './templates.js';
 import { MAP, PAGE, PAGES, coastAt } from './plan.js';
 import { hash2 } from '../rng.js';
+import { propRects } from '../render3d/props2.js';
 
 const LAYERS = [['ground', Uint8Array, G.FOREST], ['struct', Uint8Array, 0], ['wallStyle', Uint8Array, 0], ['furn', Uint8Array, 0], ['building', Int16Array, 0],
   ['blocked', Uint8Array, 1], ['winState', Uint8Array, 0], ['furnState', Uint8Array, 0], ['rectOwner', Int16Array, 0]];
@@ -69,7 +70,7 @@ export class PagedWorld extends World {
     plan.groundOps.forEach((o, i) => { o.order = i; reg(o.x0, o.y0, o.x1, o.y1, 'ops', o); });
     for (const c of plan.cars) reg(c.x - 4, c.y - 4, c.x + 4, c.y + 4, 'cars', c);
     for (const s of plan.stands) reg(s.x - 2, s.z - 2, s.x + 2, s.z + 2, 'stands', s);
-    for (const [kind, list] of [['sandbag', plan.sandbags], ['barrier', plan.barriers], ['container', plan.containers], ['tank', plan.tanks], ['flag', plan.flags], ['well', plan.wells]]) {
+    for (const [kind, list] of [['sandbag', plan.sandbags], ['barrier', plan.barriers], ['container', plan.containers], ['tank', plan.tanks], ['flag', plan.flags], ['well', plan.wells], ['prop', plan.props || []]]) {
       for (const o of list) { const x = o.x ?? o.tx, z = o.z ?? o.ty; reg(x - 4, z - 4, x + 4, z + 4, 'misc', { kind, o }); }
     }
   }
@@ -328,17 +329,18 @@ function* generatePage(w, pg) {
     const horiz = Math.abs(Math.sin(c.angle * Math.PI / 180)) > 0.7;
     const hw = c.military ? 1.15 : 0.95, hl = c.military ? 2.95 : 2.2;
     const [ex, ez] = horiz ? [hl, hw] : [hw, hl];
-    w.addRect(pg, c.x - ex, c.y - ez, c.x + ex, c.y + ez, { car: c });
+    w.addRect(pg, c.x - ex, c.y - ez, c.x + ex, c.y + ez, { car: c, h: c.military ? 3 : 1.6 });
   }
   for (const s of reg.stands) {
     s.groundY = w.heightAt(s.x, s.z);
-    for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) w.addRect(pg, s.x + lx - 0.08, s.z + lz - 0.08, s.x + lx + 0.08, s.z + lz + 0.08);
+    for (const [lx, lz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) w.addRect(pg, s.x + lx - 0.08, s.z + lz - 0.08, s.x + lx + 0.08, s.z + lz + 0.08, { h: s.height + 2.6 });
   }
   for (const { kind, o } of reg.misc) {
-    if (kind === 'sandbag') w.addRect(pg, o.x - o.len / 2, o.z - 0.4, o.x + o.len / 2, o.z + 0.4, { vault: true });
-    else if (kind === 'barrier') w.addRect(pg, o.x - 1, o.z - 0.3, o.x + 1, o.z + 0.3, { vault: true });
-    else if (kind === 'container') { if (o.rot) w.addRect(pg, o.x - 1.25, o.z - 3.05, o.x + 1.25, o.z + 3.05); else w.addRect(pg, o.x - 3.05, o.z - 1.25, o.x + 3.05, o.z + 1.25); }
-    else if (kind === 'tank') w.addRect(pg, o.x - 3, o.z - 1.3, o.x + 3, o.z + 1.3);
+    if (kind === 'sandbag') w.addRect(pg, o.x - o.len / 2, o.z - 0.4, o.x + o.len / 2, o.z + 0.4, { vault: true, h: 0.8 });
+    else if (kind === 'barrier') w.addRect(pg, o.x - 1, o.z - 0.3, o.x + 1, o.z + 0.3, { vault: true, h: 0.9 });
+    else if (kind === 'container') { if (o.rot) w.addRect(pg, o.x - 1.25, o.z - 3.05, o.x + 1.25, o.z + 3.05, { h: 2.6 }); else w.addRect(pg, o.x - 3.05, o.z - 1.25, o.x + 3.05, o.z + 1.25, { h: 2.6 }); }
+    else if (kind === 'tank') w.addRect(pg, o.x - 3, o.z - 1.3, o.x + 3, o.z + 1.3, { h: 2.6 });
+    else if (kind === 'prop') for (const [a, b, c, d, h] of propRects(o)) w.addRect(pg, a, b, c, d, { h });
     else if (kind === 'well' && inPage(o.tx, o.ty)) pg.blocked[L(o.tx, o.ty)] = 1;
   }
   yield;
@@ -376,7 +378,7 @@ function* generatePage(w, pg) {
       pg.trees.push({ kind, x: tx, z: tz, scale, rot: hash2(x, y, 9) * 6.283, v: Math.floor(hash2(x, y, 10) * 3) });
       // slim trunks so walking through the woods is possible
       const tr = kind === 'oak' ? 0.26 : 0.1 + 0.06 * scale;
-      w.addRect(pg, tx - tr, tz - tr, tx + tr, tz + tr);
+      w.addRect(pg, tx - tr, tz - tr, tx + tr, tz + tr, { h: (kind === 'oak' ? 8 : 12) * scale + 1, tree: true });
     }
     if ((yy - y0) % 48 === 45) yield;
   }
@@ -388,9 +390,9 @@ function* generatePage(w, pg) {
     if (r < (forest ? 0.006 : 0.002)) {
       const s = 0.5 + hash2(x, y, 601) * 1.4;
       pg.rocks.push({ x: x + 0.5, z: y + 0.5, s, rot: hash2(x, y, 602) * 6.28 });
-      if (s > 0.8) w.addRect(pg, x + 0.5 - s * 0.45, y + 0.5 - s * 0.45, x + 0.5 + s * 0.45, y + 0.5 + s * 0.45);
+      if (s > 0.8) w.addRect(pg, x + 0.5 - s * 0.45, y + 0.5 - s * 0.45, x + 0.5 + s * 0.45, y + 0.5 + s * 0.45, { h: s * 0.8 });
     } else if (forest && r < 0.011) pg.logs.push({ x: x + 0.5, z: y + 0.5, angle: hash2(x, y, 603) * Math.PI, len: 3 + hash2(x, y, 604) * 4, r: 0.18 + hash2(x, y, 605) * 0.15 });
-    else if (forest) { pg.stumps.push({ x: x + 0.5, z: y + 0.5, r: 0.2 + hash2(x, y, 606) * 0.15 }); w.addRect(pg, x + 0.3, y + 0.3, x + 0.7, y + 0.7); }
+    else if (forest) { pg.stumps.push({ x: x + 0.5, z: y + 0.5, r: 0.2 + hash2(x, y, 606) * 0.15 }); w.addRect(pg, x + 0.3, y + 0.3, x + 0.7, y + 0.7, { h: 0.5 }); }
   }
 }
 

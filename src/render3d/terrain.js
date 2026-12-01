@@ -60,7 +60,7 @@ export class Terrain {
   constructor(world) {
     this.world = world;
     this.tiles = buildGroundTiles();   // still used by a few 2D helpers
-    this.paint = new THREE.MeshLambertMaterial({ color: 0xc8c6b8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.paint = new THREE.MeshLambertMaterial({ color: 0xc8c6b8, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }
 
   buildChunk(cx, cy) {
@@ -113,6 +113,13 @@ export class Terrain {
           const ex = ca * d.len / 2, ez = sa * d.len / 2, wx = -sa * 0.07, wz = ca * 0.07;
           const h0 = w.heightAt(d.x - ex, d.y - ez) + 0.03, h1 = w.heightAt(d.x + ex, d.y + ez) + 0.03;
           m.quad(this.paint, [d.x - ex - wx, h0, d.y - ez - wz], [d.x - ex + wx, h0, d.y - ez + wz], [d.x + ex + wx, h1, d.y + ez + wz], [d.x + ex - wx, h1, d.y + ez - wz], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], c);
+        } else if (d.type === 'rect') {
+          // painted rectangle (runway and taxiway markings)
+          const a = d.angle || 0, ca = Math.cos(a), sa = Math.sin(a);
+          const ex = ca * d.l / 2, ez = sa * d.l / 2, wx = -sa * d.w / 2, wz = ca * d.w / 2;
+          const h0 = w.heightAt(d.x - ex, d.y - ez) + 0.035, h1 = w.heightAt(d.x + ex, d.y + ez) + 0.035;
+          const col = d.col === 'yellow' ? [1.1, 0.85, 0.2] : c;
+          m.quad(this.paint, [d.x - ex - wx, h0, d.y - ez - wz], [d.x - ex + wx, h0, d.y - ez + wz], [d.x + ex + wx, h1, d.y + ez + wz], [d.x + ex - wx, h1, d.y + ez - wz], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], col);
         } else if (d.type === 'helipad') {
           const h = w.heightAt(d.x, d.y) + 0.03;
           for (let s = 0; s < 32; s++) {

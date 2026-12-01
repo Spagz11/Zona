@@ -7,6 +7,12 @@ import { MAT, floorMaterial } from './materials.js';
 import { S, WS, FURNITURE } from '../world/tiles.js';
 import { mulberry32, hash2 } from '../rng.js';
 import { beamSpan, beamBoxes as beamBoxesOf } from '../world/beams.js';
+import { TEMPLATES } from '../world/templates.js';
+
+export const STOREY_H = 3.0;
+export function storeysOf(b) { return TEMPLATES[b.name]?.storeys || 1; }
+// height of the top of the walls (before the roof)
+export function buildingTop(b) { return (b.floorY || 0) + WALL_H + (storeysOf(b) - 1) * STOREY_H; }
 
 export const WALL_H = 2.8;
 const T = 0.22;                 // wall thickness
@@ -15,6 +21,17 @@ const DOOR_H = 2.1;
 
 const WALL_MAT = { [WS.WOOD]: 'wood', [WS.BRICK]: 'brick', [WS.PLASTER]: 'plaster', [WS.PANEL]: 'panel', [WS.CANVAS]: 'canvas', [WS.METAL]: 'metal' };
 const WALL_COL = { [WS.WOOD]: '#e8dccc', [WS.BRICK]: '#ffffff', [WS.PLASTER]: '#f4ece0', [WS.PANEL]: '#f0f0ea', [WS.CANVAS]: '#9aa874', [WS.METAL]: '#b8c4a8' };
+// Colour corrections (linear) so each wall texture averages out to the real thing:
+// weathered timber, red Russian brick, cream plaster, light grey concrete panels,
+// olive army canvas, grey-green corrugated steel
+const WALL_TINT = { [WS.WOOD]: [0.92, 0.781, 0.681], [WS.BRICK]: [0.893, 0.423, 0.336], [WS.PLASTER]: [3.47, 3.681, 3.855], [WS.PANEL]: [1.587, 2.061, 2.595], [WS.CANVAS]: [0.466, 0.707, 0.649], [WS.METAL]: [2.212, 2.443, 2.202] };
+// plaster comes in a few colours: cream, white, pale yellow, pale blue, pale green
+const PLASTER_VAR = [[1, 1, 1], [1.08, 1.08, 1.12], [1.1, 1.0, 0.72], [0.85, 0.95, 1.12], [0.9, 1.02, 0.88]];
+export function wallColor(style, seed = 0) {
+  const t = WALL_TINT[style] || [1, 1, 1];
+  if (style === WS.PLASTER) { const v = PLASTER_VAR[seed % PLASTER_VAR.length]; return [t[0] * v[0], t[1] * v[1], t[2] * v[2]]; }
+  return t;
+}
 const ROOF = {
   metal_rust: { mat: 'roof_rust', col: '#ffffff' }, metal_green: { mat: 'metal', col: '#c4d8b0' },
   slate: { mat: 'slate', col: '#ffffff' }, shingle: { mat: 'shingle', col: '#ffffff' }, flat: { mat: 'tar', col: '#ffffff' }, canvas: { mat: 'canvas', col: '#8a9868' },
@@ -61,8 +78,10 @@ export function buildBuilding(w, b, groundTiles) {
   // Ceiling
   m.quad('grit', [b.x, top, b.y], [b.x + b.w, top, b.y], [b.x + b.w, top, b.y + b.h], [b.x, top, b.y + b.h], [0, -1, 0], [[0, 0], [b.w, 0], [b.w, b.h], [0, b.h]], color('#77726a'));
 
-  // Roof
-  roof(m, b, top, rand);
+  // Upper floors (seen from outside), roof and decorations
+  const roofBase = upperFloors(m, b, fy, rand);
+  roof(m, b, roofBase, rand);
+  special(m, b, roofBase, rand);
 
   const group = m.build();
   // Floors use the pixel-art floor textures
@@ -97,7 +116,7 @@ function beamBoxes(conn) {
 function wallTile(m, w, tx, ty, fy, win, rand) {
   const k = w.idx(tx, ty);
   const style = w.wallStyle[k];
-  const mat = WALL_MAT[style], col = color(WALL_COL[style]);
+  const mat = WALL_MAT[style], col = wallColor(style, (w.building[k] || w.rectOwner?.[k] || 0) * 7);
   const conn = wallConnOf(w, tx, ty);
   const span = beamSpan(w, tx, ty);
   const boxes = beamBoxesOf(span, conn);
@@ -146,7 +165,7 @@ function wallTile(m, w, tx, ty, fy, win, rand) {
 function doorFrame(m, w, tx, ty, fy) {
   const k = w.idx(tx, ty);
   const style = w.wallStyle[k];
-  const mat = WALL_MAT[style], col = color(WALL_COL[style]);
+  const mat = WALL_MAT[style], col = wallColor(style, (w.building[k] || w.rectOwner?.[k] || 0) * 7);
   const d = w.doors.get(k);
   const sp = beamSpan(w, tx, ty);
   const top = fy + WALL_H;
@@ -194,7 +213,7 @@ function roof(m, b, top, rand) {
   const span = ridgeX ? b.h : b.w;
   const rise = Math.min(2.6, span * 0.38);
   const ry = top + rise;
-  const wall = color(WALL_COL[b.wallStyle ?? 0] || '#8a6440');
+  const wall = wallColor(b.wallStyle ?? 0, (b.id + 1) * 7);
   const wm = WALL_MAT[b.wallStyle ?? 0] || 'wood';
   if (ridgeX) {
     const zm = b.y + b.h / 2;
@@ -387,18 +406,128 @@ export function buildShell(b) {
   const rand = mulberry32(b.seed);
   const fy = b.floorY, top = fy + WALL_H;
   b.wallStyle = b.wall;
-  const mat = WALL_MAT[b.wall] || 'wood', col = color(WALL_COL[b.wall] || '#ffffff');
+  const mat = WALL_MAT[b.wall] || 'wood', col = wallColor(b.wall, (b.id + 1) * 7);
   m.box(mat, b.x, fy - 0.6, b.y, b.x + b.w, top, b.y + b.h, col, { faces: 1 | 2 | 16 | 32 });
   // windows as dark panes on the outside
   const dark = [0.05, 0.06, 0.07];
   for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
     if (b.rows[j][i] !== 'G') continue;
     const x = b.x + i, z = b.y + j;
-    if (j === 0) m.quad('grit', [x + 0.1, fy + 0.9, z - 0.01], [x + 0.9, fy + 0.9, z - 0.01], [x + 0.9, fy + 2, z - 0.01], [x + 0.1, fy + 2, z - 0.01], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
-    else if (j === b.h - 1) m.quad('grit', [x + 0.9, fy + 0.9, z + 1.01], [x + 0.1, fy + 0.9, z + 1.01], [x + 0.1, fy + 2, z + 1.01], [x + 0.9, fy + 2, z + 1.01], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
-    else if (i === 0) m.quad('grit', [x - 0.01, fy + 0.9, z + 0.9], [x - 0.01, fy + 0.9, z + 0.1], [x - 0.01, fy + 2, z + 0.1], [x - 0.01, fy + 2, z + 0.9], [-1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
-    else if (i === b.w - 1) m.quad('grit', [x + 1.01, fy + 0.9, z + 0.1], [x + 1.01, fy + 0.9, z + 0.9], [x + 1.01, fy + 2, z + 0.9], [x + 1.01, fy + 2, z + 0.1], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+    if (j === 0) m.quad('grit', [x + 0.9, fy + 0.9, z - 0.01], [x + 0.1, fy + 0.9, z - 0.01], [x + 0.1, fy + 2, z - 0.01], [x + 0.9, fy + 2, z - 0.01], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+    else if (j === b.h - 1) m.quad('grit', [x + 0.1, fy + 0.9, z + 1.01], [x + 0.9, fy + 0.9, z + 1.01], [x + 0.9, fy + 2, z + 1.01], [x + 0.1, fy + 2, z + 1.01], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+    else if (i === 0) m.quad('grit', [x - 0.01, fy + 0.9, z + 0.1], [x - 0.01, fy + 0.9, z + 0.9], [x - 0.01, fy + 2, z + 0.9], [x - 0.01, fy + 2, z + 0.1], [-1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+    else if (i === b.w - 1) m.quad('grit', [x + 1.01, fy + 0.9, z + 0.9], [x + 1.01, fy + 0.9, z + 0.1], [x + 1.01, fy + 2, z + 0.1], [x + 1.01, fy + 2, z + 0.9], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
   }
-  roof(m, b, top, rand);
+  const roofBase = upperFloors(m, b, fy, rand, true);
+  roof(m, b, roofBase, rand);
+  special(m, b, roofBase, rand);
   return m.build({ castShadow: false });
+}
+
+// ---- Upper storeys: an outer shell with rows of windows and floor ledges -----------
+function upperFloors(m, b, fy, rand, shell = false) {
+  const n = storeysOf(b);
+  const top = fy + WALL_H;
+  if (n <= 1) return top;
+  const mat = WALL_MAT[b.wall] || 'plaster', col = wallColor(b.wall, (b.id + 1) * 7);
+  const x0 = b.x + 0.39, x1 = b.x + b.w - 0.39, z0 = b.y + 0.39, z1 = b.y + b.h - 0.39;
+  const y1 = top + (n - 1) * STOREY_H;
+  m.box(mat, x0, top - 0.05, z0, x1, y1, z1, col, { faces: 1 | 2 | 16 | 32 });
+  // floor ledges
+  const ledge = col.map((v) => v * 0.8);
+  for (let f = 0; f < n; f++) {
+    const y = top - 0.05 + f * STOREY_H - (f === 0 ? 0 : 0);
+    m.box(mat, x0 - 0.06, y - 0.12, z0 - 0.06, x1 + 0.06, y, z1 + 0.06, ledge, { faces: 1 | 2 | 16 | 32 | 4 });
+  }
+  // windows above every ground-floor window (and in long blank walls)
+  const pane = color('#2a3236'), frame = color('#d8d4c8');
+  const winAt = (i, j) => { const c = b.rows[j][i]; return c === 'G' || c === 'D' || (c === 'W' && (i + j) % 3 === 1 && i > 0 && j > 0 && i < b.w - 1 && j < b.h - 1) || (c === 'W' && (j === 0 || j === b.h - 1) && i % 3 === 1 && i > 1 && i < b.w - 2) || (c === 'W' && (i === 0 || i === b.w - 1) && j % 3 === 1 && j > 1 && j < b.h - 2); };
+  for (let f = 1; f < n; f++) {
+    const ya = top + (f - 1) * STOREY_H + 0.85, yb = ya + 1.25;
+    for (let i = 1; i < b.w - 1; i++) {
+      for (const [j, z, nz] of [[0, z0 - 0.02, -1], [b.h - 1, z1 + 0.02, 1]]) {
+        if (!winAt(i, j)) continue;
+        const x = b.x + i;
+        const dark = hash2(x, f * 31 + j, b.seed) < 0.12 ? color('#0e1012') : pane;
+        if (nz < 0) m.quad('grit', [x + 0.88, ya, z], [x + 0.12, ya, z], [x + 0.12, yb, z], [x + 0.88, yb, z], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+        else m.quad('grit', [x + 0.12, ya, z], [x + 0.88, ya, z], [x + 0.88, yb, z], [x + 0.12, yb, z], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+        if (!shell) m.box('grit', x + 0.08, ya - 0.08, Math.min(z, z + nz * 0.08), x + 0.92, ya, Math.max(z, z + nz * 0.08), frame);
+      }
+    }
+    for (let j = 1; j < b.h - 1; j++) {
+      for (const [i, x, nx] of [[0, x0 - 0.02, -1], [b.w - 1, x1 + 0.02, 1]]) {
+        if (!winAt(i, j)) continue;
+        const z = b.y + j;
+        const dark = hash2(z, f * 17 + i, b.seed) < 0.12 ? color('#0e1012') : pane;
+        if (nx < 0) m.quad('grit', [x, ya, z + 0.12], [x, ya, z + 0.88], [x, yb, z + 0.88], [x, yb, z + 0.12], [-1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+        else m.quad('grit', [x, ya, z + 0.88], [x, ya, z + 0.12], [x, yb, z + 0.12], [x, yb, z + 0.88], [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
+      }
+    }
+  }
+  // top of the shell (seen from the air under a flat roof's parapet)
+  m.quad('tar', [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], color('#5a5852'));
+  return y1;
+}
+
+// ---- Church domes and bell tower, chapel dome, control tower cab -----------------------
+function onion(m, cx, cy, cz, R, col, mat = 'metal') {
+  const prof = [[0, 0.62], [0.25, 0.95], [0.5, 1.08], [0.8, 1.0], [1.1, 0.72], [1.35, 0.4], [1.55, 0.14], [1.75, 0.02]];
+  for (let i = 0; i < prof.length - 1; i++) m.cyl(mat, cx, cy + prof[i][0] * R, cz, prof[i][1] * R, cy + prof[i + 1][0] * R, prof[i + 1][1] * R, 14, col, { cap: false });
+  cross(m, cx, cy + 1.75 * R, cz, R * 0.9);
+}
+function cross(m, x, y, z, s) {
+  const g = color('#d8b450');
+  m.box('metal', x - 0.04, y, z - 0.04, x + 0.04, y + s * 1.4, z + 0.04, g);
+  m.box('metal', x - s * 0.35, y + s * 0.95, z - 0.035, x + s * 0.35, y + s * 1.03, z + 0.035, g);
+  m.box('metal', x - s * 0.22, y + s * 0.5, z - 0.035, x + s * 0.22, y + s * 0.57, z + 0.035, g);
+}
+function frontSide(b) {
+  // the side with the most doors on it (0 north, 1 east, 2 south, 3 west)
+  const c = [0, 0, 0, 0];
+  for (let i = 0; i < b.w; i++) { if (b.rows[0][i] === 'D') c[0]++; if (b.rows[b.h - 1][i] === 'D') c[2]++; }
+  for (let j = 0; j < b.h; j++) { if (b.rows[j][0] === 'D') c[3]++; if (b.rows[j][b.w - 1] === 'D') c[1]++; }
+  return c.indexOf(Math.max(...c));
+}
+function special(m, b, top, rand) {
+  const sp = TEMPLATES[b.name]?.special;
+  if (!sp) return;
+  const cx = b.x + b.w / 2, cz = b.y + b.h / 2;
+  const white = color('#f2ece0'), green = color('#4e7a5a'), gold = color('#c9a23a');
+  const domeCol = b.seed % 3 === 0 ? gold : green;
+  if (sp === 'church') {
+    const span = Math.min(b.w, b.h);
+    const rise = Math.min(2.6, span * 0.38);
+    // drum and main onion dome over the middle of the nave
+    m.cyl('plaster', cx, top + rise - 0.5, cz, 2.0, top + rise + 2.6, 2.0, 12, white);
+    m.cyl('metal', cx, top + rise + 2.6, cz, 2.15, top + rise + 2.8, 2.15, 12, domeCol);
+    onion(m, cx, top + rise + 2.8, cz, 2.1, domeCol);
+    // bell tower over the entrance
+    const f = frontSide(b);
+    const tx = f === 1 ? b.x + b.w - 2.5 : f === 3 ? b.x + 2.5 : cx;
+    const tz = f === 0 ? b.y + 2.5 : f === 2 ? b.y + b.h - 2.5 : cz;
+    const tb = top - 0.2, th = 9;
+    m.box('plaster', tx - 2, tb, tz - 2, tx + 2, tb + th, tz + 2, white);
+    // belfry: open arches (dark recesses) and a cornice
+    for (const [dx, dz, nx, nz] of [[0, -2.01, 0, -1], [0, 2.01, 0, 1], [-2.01, 0, -1, 0], [2.01, 0, 1, 0]]) {
+      const y0 = tb + th - 3.2, y1 = tb + th - 0.8;
+      if (nz) m.box('grit', tx - 0.8, y0, tz + dz - 0.02, tx + 0.8, y1, tz + dz + 0.02, color('#1c1a18'));
+      else m.box('grit', tx + dx - 0.02, y0, tz - 0.8, tx + dx + 0.02, y1, tz + 0.8, color('#1c1a18'));
+    }
+    m.box('plaster', tx - 2.2, tb + th, tz - 2.2, tx + 2.2, tb + th + 0.3, tz + 2.2, color('#e0d8c8'));
+    m.cyl('metal', tx, tb + th + 0.3, tz, 1.9, tb + th + 3.6, 0.25, 8, domeCol);
+    onion(m, tx, tb + th + 3.4, tz, 0.75, gold);
+    return;
+  }
+  if (sp === 'chapel') { onion(m, cx, top + Math.min(2.6, Math.min(b.w, b.h) * 0.38) - 0.2, cz, 0.9, domeCol); return; }
+  if (sp === 'tower') {
+    // glass control cab with a wide overhanging roof and aerials
+    const y0 = top + 0.3, y1 = y0 + 2.6;
+    m.box('panel', b.x - 0.6, top, b.y - 0.6, b.x + b.w + 0.6, y0, b.y + b.h + 0.6, color('#d8d8d0'));
+    m.box('grit', b.x - 0.4, y0, b.y - 0.4, b.x + b.w + 0.4, y0 + 0.9, b.y + b.h + 0.4, color('#e8e8e0'));
+    for (const [ax, az] of [[b.x - 0.4, b.y - 0.4], [b.x + b.w + 0.3, b.y - 0.4], [b.x - 0.4, b.y + b.h + 0.3], [b.x + b.w + 0.3, b.y + b.h + 0.3]]) m.box('grit', ax, y0 + 0.9, az, ax + 0.1, y1, az + 0.1, color('#3a3c3e'));
+    m.box('glass', b.x - 0.35, y0 + 0.9, b.y - 0.35, b.x + b.w + 0.35, y1, b.y + b.h + 0.35, [1, 1, 1], { faces: 1 | 2 | 16 | 32 });
+    m.box('panel', b.x - 1.0, y1, b.y - 1.0, b.x + b.w + 1.0, y1 + 0.35, b.y + b.h + 1.0, color('#c8c8c0'));
+    m.box('grit', cx - 0.04, y1 + 0.35, cz - 0.04, cx + 0.04, y1 + 4.5, cz + 0.04, color('#b0b0a8'));
+    m.box('grit', cx + 1.2, y1 + 0.35, cz - 0.04, cx + 1.28, y1 + 2.5, cz + 0.04, color('#b0b0a8'));
+  }
 }

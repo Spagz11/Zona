@@ -78,11 +78,19 @@ function paintPaper(plan, ov) {
   // place names
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const s of plan.settlements) {
-    const big = s.kind === 'town' ? 22 : s.kind === 'village' ? 16 : 13;
-    const mil = ['base', 'airfield', 'checkpoint', 'camp'].includes(s.kind);
-    ctx.font = `${s.kind === 'town' ? '700' : '600'} ${big}px Georgia, serif`;
+    if (['huntcamp', 'church', 'fuel', 'sawmill'].includes(s.kind)) {
+      // small symbols: tent, cross, fuel pump, saw
+      const sym = { huntcamp: '▲', church: '✝', fuel: '⛽', sawmill: '✕' }[s.kind];
+      ctx.font = '600 13px sans-serif'; ctx.fillStyle = s.kind === 'huntcamp' ? '#3a5a2a' : '#2a2620';
+      ctx.fillText(sym, s.x * S, s.z * S);
+      continue;
+    }
+    const town = s.kind === 'town' || s.kind === 'port';
+    const big = town ? 22 : s.kind === 'village' ? 16 : 13;
+    const mil = ['base', 'airfield', 'checkpoint', 'camp', 'radar'].includes(s.kind);
+    ctx.font = `${town ? '700' : s.kind === 'farm' ? 'italic 500' : '600'} ${big}px Georgia, serif`;
     ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(240, 232, 208, 0.9)';
-    const y = s.z * S - (s.bounds ? (s.bounds.y1 - s.bounds.y0) * S / 2 + big * 0.8 : 14);
+    const y = s.z * S - (s.bounds && s.kind !== 'airfield' ? Math.min(60, (s.bounds.y1 - s.bounds.y0) * S / 2) + big * 0.8 : 14);
     ctx.strokeText(s.name, s.x * S, y);
     ctx.fillStyle = mil ? '#6a2a20' : '#2a2620';
     ctx.fillText(s.name, s.x * S, y);

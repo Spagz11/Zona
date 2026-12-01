@@ -10,60 +10,113 @@
 import * as THREE from '../../lib/three.module.min.js';
 import { Mesher, color } from '../render3d/mesher.js';
 import { MAT } from '../render3d/materials.js';
+import { strut, tube } from '../render3d/props2.js';
 import { circleHitsRects } from './collide.js';
+import { buildingTop } from '../render3d/buildings.js';
+import { S } from '../world/tiles.js';
 import * as sfx from '../audio/audio.js';
 
 const MAX_SPEED = 46;        // m/s (about 165 km/h)
 const FLY_SPEED = 11;        // below this the rotor can't hold you up
 const GEAR = 0.0;            // wheels touch the ground at the model's origin
-const SEAT_EYE = new THREE.Vector3(0, 1.58, -0.5);
+const SEAT_EYE = new THREE.Vector3(0, 1.36, -0.5);
 
 function buildModel() {
+  // Open-frame single-seat gyroplane (Rotax 912-style pusher), forward is -Z.
   const m = new Mesher();
-  const yellow = color('#c79a1e'), dark = color('#2b2d2e'), grey = color('#6c7072'), black = color('#151515'), seat = color('#3a3a36');
-  // keel and nose pod
-  m.box('grit', -0.06, 0.42, -1.7, 0.06, 0.54, 2.7, grey);
-  m.box('grit', -0.34, 0.5, -2.05, 0.34, 0.86, -0.75, yellow);
-  m.box('grit', -0.26, 0.86, -2.0, 0.26, 0.92, -1.25, yellow);
-  m.box('glass', -0.3, 0.92, -1.24, 0.3, 1.2, -1.2, [1, 1, 1]);          // low windscreen
-  m.box('grit', -0.22, 0.84, -1.12, 0.22, 0.9, -1.0, dark);               // instrument panel
-  // seat
-  m.box('grit', -0.26, 0.55, -0.85, 0.26, 0.7, -0.25, seat);
-  m.box('grit', -0.26, 0.7, -0.3, 0.26, 1.45, -0.18, seat);
-  // engine and fuel tank behind the seat
-  m.box('grit', -0.28, 0.6, -0.15, 0.28, 1.25, 0.55, dark);
-  m.box('grit', -0.2, 1.25, -0.1, 0.2, 1.45, 0.4, yellow);
-  // mast up to the rotor head
-  m.box('grit', -0.06, 1.0, 0.0, 0.06, 2.55, 0.12, grey);
-  m.box('grit', -0.1, 2.5, -0.06, 0.1, 2.65, 0.18, dark);
-  // tail boom, fin and stabiliser
-  m.box('grit', -0.05, 0.54, 2.2, 0.05, 1.0, 2.3, grey);
-  m.box('grit', -0.03, 0.95, 2.1, 0.03, 2.0, 2.85, yellow);
-  m.box('grit', -0.8, 1.0, 2.35, 0.8, 1.04, 2.8, yellow);
-  // landing gear
-  m.box('grit', -0.95, 0.3, 0.12, 0.95, 0.36, 0.22, grey);
-  for (const [x, z, r] of [[-0.95, 0.17, 0.25], [0.95, 0.17, 0.25], [0, -1.75, 0.18]]) {
-    m.setTransform(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(x, r, z));
-    m.cyl('grit', 0, -0.07, 0, r, 0.07, r, 10, black);
-    m.setTransform(null);
+  const PAINT = MAT.gunPoly, ALU = MAT.gunMetal;
+  const red = color('#b3261e'), white = color('#ecebe6'), alu = color('#b9bcbf'), black = color('#141516'), seatC = color('#262626'), grey = color('#55585b'), dkgrey = color('#34373a');
+  // keel: square aluminium tube, nose to tail
+  m.box(ALU, -0.05, 0.28, -1.75, 0.05, 0.38, 2.95, alu);
+  // nose pod: tapered fibreglass shell over the pedals, painted red with a white stripe
+  const pod = [[-2.05, 0.10, 0.36, 0.62], [-1.85, 0.22, 0.32, 0.84], [-1.55, 0.27, 0.30, 0.98], [-1.2, 0.30, 0.29, 1.05], [-0.95, 0.31, 0.3, 1.02]];
+  for (let i = 0; i < pod.length - 1; i++) {
+    const [z0, w0, y00, y10] = pod[i], [z1, w1, y01, y11] = pod[i + 1];
+    const w = (w0 + w1) / 2, yb = (y00 + y01) / 2, yt = (y10 + y11) / 2;
+    m.box(PAINT, -w, yb, z0, w, yt, z1, red);
+    m.box(PAINT, -w - 0.005, yb + (yt - yb) * 0.45, z0, w + 0.005, yb + (yt - yb) * 0.55, z1, white);
   }
-  m.box('grit', -0.03, 0.18, -1.78, 0.03, 0.5, -1.72, grey);
+  m.box(PAINT, -0.17, 0.98, -1.25, 0.17, 1.12, -0.98, dkgrey);                 // instrument pod
+  m.box('grit', -0.13, 1.0, -1.255, 0.13, 1.1, -1.25, color('#0c0d0e'));       // dials
+  // windscreen: two angled perspex panes
+  m.setTransform(new THREE.Matrix4().makeRotationX(-0.55).setPosition(0, 1.02, -1.18));
+  m.box('glass', -0.3, 0, -0.01, 0.3, 0.42, 0.01, [1, 1, 1]);
+  m.setTransform(null);
+  // seat on the mast: padded pan and back with headrest
+  m.box(PAINT, -0.24, 0.42, -0.85, 0.24, 0.58, -0.3, seatC);
+  m.setTransform(new THREE.Matrix4().makeRotationX(0.18).setPosition(0, 0.58, -0.22));
+  m.box(PAINT, -0.24, 0, -0.06, 0.24, 0.78, 0.06, seatC);
+  m.box(PAINT, -0.14, 0.8, -0.05, 0.14, 1.0, 0.05, seatC);
+  m.setTransform(null);
+  m.box(PAINT, -0.2, 0.3, -0.75, 0.2, 0.42, -0.25, white);                       // fuel tank under the seat
+  // mast: twin tubes up to the rotor head, braced to the keel
+  for (const x of [-0.06, 0.06]) strut(m, ALU, [x, 0.38, -0.02], [x, 2.25, 0.02], 0.035, alu);
+  strut(m, ALU, [0, 0.38, -0.75], [0, 1.3, -0.04], 0.025, alu);
+  // rotor head: gimbal block, teeter bolt, pre-rotator gearbox
+  m.box(ALU, -0.09, 2.25, -0.08, 0.09, 2.42, 0.1, grey);
+  m.box(ALU, -0.04, 2.42, -0.1, 0.04, 2.52, 0.1, dkgrey);
+  m.box(ALU, 0.06, 2.1, -0.05, 0.14, 2.28, 0.05, dkgrey);
+  // engine: flat-four with cylinder heads, radiator and exhaust, behind the mast
+  m.box(ALU, -0.24, 0.62, 0.12, 0.24, 0.98, 0.72, dkgrey);
+  for (const x of [-0.31, 0.31]) for (const z of [0.25, 0.55]) m.box(ALU, x - 0.07, 0.72, z - 0.08, x + 0.07, 0.9, z + 0.08, grey);
+  m.box(ALU, -0.18, 0.98, 0.2, 0.18, 1.12, 0.55, grey);                        // intake / airbox
+  m.box(ALU, -0.22, 0.42, 0.18, 0.22, 0.62, 0.32, color('#1e2224'));          // radiator
+  tube(m, ALU, [0.2, 0.68, 0.7], [0.25, 0.55, 0.95], 0.035, color('#7a6a58'), 6); // exhaust
+  m.box(ALU, -0.12, 1.06, 0.72, 0.12, 1.3, 0.92, dkgrey);                       // reduction gearbox
+  // engine mount struts to the keel
+  for (const x of [-0.18, 0.18]) strut(m, ALU, [x, 0.62, 0.4], [0, 0.38, 0.6], 0.02, alu);
+  // tail: keel to fin, big fin with rudder, low stabiliser, tail wheel
+  m.box(PAINT, -0.025, 0.38, 2.25, 0.025, 1.95, 2.75, white);                  // fin
+  m.box(PAINT, -0.026, 0.38, 2.75, 0.026, 1.85, 3.05, red);                     // rudder
+  m.box(PAINT, -0.026, 1.65, 2.25, 0.026, 1.95, 2.75, red);
+  m.box(PAINT, -0.75, 0.42, 2.4, 0.75, 0.46, 2.85, white);                      // horizontal stabiliser
+  m.box(PAINT, -0.76, 0.41, 2.4, -0.72, 0.62, 2.85, red); m.box(PAINT, 0.72, 0.41, 2.4, 0.76, 0.62, 2.85, red);
+  strut(m, ALU, [0, 0.28, 2.9], [0, 0.08, 3.0], 0.02, alu);
+  m.setTransform(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 0.07, 3.0));
+  m.cyl('grit', 0, -0.025, 0, 0.07, 0.025, 0.07, 8, black);
+  m.setTransform(null);
+  // main gear: sprung legs out to wheels with spats
+  for (const sx of [-1, 1]) {
+    strut(m, ALU, [0, 0.3, 0.05], [sx * 0.85, 0.22, 0.12], 0.03, alu);
+    strut(m, ALU, [0, 0.36, -0.4], [sx * 0.85, 0.24, 0.12], 0.02, alu);
+    m.setTransform(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(sx * 0.9, 0.2, 0.12));
+    m.cyl('grit', 0, -0.06, 0, 0.2, 0.06, 0.2, 12, black);
+    m.setTransform(null);
+    m.box(PAINT, sx * 0.9 - 0.085, 0.12, -0.18, sx * 0.9 + 0.085, 0.42, 0.42, red);   // spat
+  }
+  // nose wheel with fork
+  strut(m, ALU, [0, 0.3, -1.7], [0, 0.14, -1.78], 0.025, alu);
+  m.setTransform(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 0.14, -1.78));
+  m.cyl('grit', 0, -0.04, 0, 0.14, 0.04, 0.14, 10, black);
+  m.setTransform(null);
   const body = m.build();
 
-  // main rotor (spins around the mast, tilted back a little)
+  // main rotor: two long aluminium blades (8.4 m), slightly drooping, coloured tips
   const rm = new Mesher();
-  rm.box('grit', -4.2, -0.012, -0.08, 4.2, 0.012, 0.08, dark);
-  rm.box('grit', -0.15, -0.05, -0.15, 0.15, 0.05, 0.15, grey);
+  for (const sx of [-1, 1]) {
+    rm.box(ALU, sx > 0 ? 0.15 : -4.2, -0.012, -0.095, sx > 0 ? 4.2 : -0.15, 0.012, 0.095, alu);
+    rm.box(PAINT, sx > 0 ? 3.85 : -4.21, -0.013, -0.096, sx > 0 ? 4.21 : -3.85, 0.013, 0.096, red);
+  }
+  rm.box(ALU, -0.2, -0.03, -0.06, 0.2, 0.03, 0.06, dkgrey);
   const rotor = new THREE.Group();
   rotor.add(rm.build({ castShadow: true }));
-  rotor.position.set(0, 2.68, 0.06);
-  rotor.rotation.x = 0.1;
-  // pusher propeller behind the engine
+  rotor.position.set(0, 2.5, 0.0);
+  rotor.rotation.x = 0.08;
+  // three-blade composite pusher propeller with a spinner
   const pm = new Mesher();
-  pm.box('grit', -0.85, -0.07, -0.015, 0.85, 0.07, 0.015, dark);
+  for (let i = 0; i < 3; i++) {
+    pm.setTransform(new THREE.Matrix4().makeRotationZ((i / 3) * Math.PI * 2));
+    pm.box(PAINT, -0.07, 0.08, -0.012, 0.07, 0.84, 0.012, black);
+    pm.setTransform(null);
+  }
   const prop = new THREE.Group();
   prop.add(pm.build());
-  prop.position.set(0, 0.95, 0.62);
+  const spinner = new Mesher();
+  spinner.setTransform(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+  spinner.cyl(PAINT, 0, -0.02, 0, 0.11, 0.2, 0.0, 10, white);
+  spinner.setTransform(null);
+  prop.add(spinner.build());
+  prop.position.set(0, 1.18, 0.98);
 
   const g = new THREE.Group();
   g.add(body, rotor, prop);
@@ -158,9 +211,9 @@ export class Gyro {
     const fx = Math.cos(this.heading), fz = Math.sin(this.heading);
     const nx = this.x + fx * this.speed * dt, nz = this.z + fz * this.speed * dt;
     // low down you can hit buildings (stop dead), higher up the world is clear
-    if (this.altitude < 9 && this.speed > 0.5) {
+    if (this.altitude < 32 && this.speed > 0.5) {
       const probe = { x: nx + fx * 2, y: nz + fz * 2 };
-      if (circleHitsRects(g.world, probe, 1.2)) {
+      if (this.blocked(probe.x, probe.y, 1.2)) {
         this.speed = 0; this.throttle = 0;
         if (flying) g.controls.toast('Crashed into something!');
       } else { this.x = nx; this.z = nz; }
@@ -192,6 +245,21 @@ export class Gyro {
       p.x = this.x; p.y = this.z;
       this.updateFlightHud();
     }
+  }
+
+  // is there something solid at this height? (buildings, trees, props each have their own height)
+  blocked(x, z, r) {
+    const w = this.game.world, y = this.y + 0.3;
+    for (let ty = Math.floor(z - r); ty <= Math.floor(z + r); ty++) for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
+      if (!w.inBounds(tx, ty)) return true;
+      const k = w.idx(tx, ty);
+      const owner = w.rectOwner[k];
+      if (owner && w.struct[k] && y < buildingTop(w.buildings[owner - 1]) + 2.5) return true;
+      if (w.struct[k] === S.FENCE && y < w.heightAt(tx, ty) + 1.3) return true;
+      const extra = w.rects.get(k);
+      if (extra) for (const rr of extra) if (y < w.heightAt(tx, ty) + (rr.h ?? 2)) return true;
+    }
+    return false;
   }
 
   place() {

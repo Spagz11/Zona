@@ -11,6 +11,7 @@ import { Vegetation } from '../render3d/vegetation.js';
 import { buildBuilding, buildDoor, buildShell, FURN_TOP } from '../render3d/buildings.js';
 import { carMesh, poleMesh, wireLines, wellMesh, standMesh, chunkProps, sandbagMesh, containerMesh, tankMesh, barrierMesh, flagMesh } from '../render3d/props.js';
 import { Mesher, color } from '../render3d/mesher.js';
+import { propMesh, PROPS } from '../render3d/props2.js';
 import { moveCircle, circleHitsRects } from './collide.js';
 import { S } from '../world/tiles.js';
 import { spawnBuildingLoot, spawnStandLoot, respawnLoot, starterKit } from '../items/loot.js';
@@ -231,6 +232,12 @@ export class Game {
     for (const t of P.tanks) add(t.x, t.z, () => tankMesh(t, w.heightAt(t.x, t.z)));
     for (const b of P.barriers) add(b.x, b.z, () => barrierMesh(b, w.heightAt(b.x, b.z)));
     for (const f of P.flags) add(f.x, f.z, () => flagMesh(f, w.heightAt(f.x, f.z)));
+    // landmarks (cranes, lighthouse, ships, towers) are seen from much further away
+    this.bigProps = [];
+    for (const pr of P.props || []) {
+      const it = { x: pr.x, z: pr.z, make: () => propMesh(pr, PROPS[pr.type].water ? 0 : P.height(pr.x, pr.z)), big: Math.max(0, ...PROPS[pr.type].rects.map((r) => r[4])) > 10 || PROPS[pr.type].water };
+      if (it.big) this.bigProps.push(it); else list.push(it);
+    }
     for (const wl of P.wells) add(wl.tx + 0.5, wl.ty + 0.5, () => wellMesh(wl.tx + 0.5, w.heightAt(wl.tx + 0.5, wl.ty + 0.5), wl.ty + 0.5));
     for (const st of w.stands) {
       st.ladder = { x: st.x + Math.cos(st.angle) * 1.5, z: st.z + Math.sin(st.angle) * 1.5 };
@@ -330,6 +337,11 @@ export class Game {
     const want = new Set();
     for (let gz = cz - 2; gz <= cz + 2; gz++) for (let gx = cx - 2; gx <= cx + 2; gx++) for (const it of this.propList.get(gz * 1000 + gx) || []) {
       if (Math.hypot(it.x - p.x, it.z - p.y) > R2 || !this.world.ready(it.x, it.z)) continue;
+      want.add(it);
+      if (!this.propMeshes.has(it)) { const m = it.make(); this.static.add(m); this.propMeshes.set(it, m); }
+    }
+    for (const it of this.bigProps) {
+      if (Math.hypot(it.x - p.x, it.z - p.y) > 1400) continue;
       want.add(it);
       if (!this.propMeshes.has(it)) { const m = it.make(); this.static.add(m); this.propMeshes.set(it, m); }
     }
